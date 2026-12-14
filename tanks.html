@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Venus Tanks</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" />
+</head>
+
+<body class="games-page tanks-page">
+    <section class="header">
+        <nav>
+            <a href="index.html"><img src="Bilder/logo.png"></a>
+            <div class="nav-links" id="navLinks">
+                <i class="fa-solid fa-xmark" onclick="hideMenu()"></i>
+                <ul>
+                    <li><a href="index.html">HOME</a></li>
+                    <li class="active"><a href="games.html">GAMES</a></li>
+                    <li><a href="programming.html">CODING</a></li>
+                    <li><a href="music.html">MUSIC</a></li>
+                    <li><a href="contact.html">CONTACT</a></li>
+                </ul>
+            </div>
+            <i class="fa fa-bars" onclick="showMenu()"></i>
+        </nav>
+        <div class="text-box">
+            <h1>Venus Tanks</h1>
+            <p>Ricochet tank battles on Venus. Solo, co-op, versus and online.</p>
+        </div>
+    </section>
+
+    <section class="vt-section">
+        <div class="vt-wrap">
+            <canvas id="vt-canvas"></canvas>
+            <div class="vt-overlay" id="vt-overlay"></div>
+        </div>
+        <p class="vt-mobile-note">Venus Tanks needs a keyboard and a mouse.</p>
+
+        <div class="vt-intel">
+            <h3>Enemy intel</h3>
+            <div class="vt-intel-grid" id="vt-intel"></div>
+        </div>
+        <a href="games.html" class="hero-btn">&larr; Back to all games</a>
+    </section>
+
+    <section class="footer">
+        <h4 style="color: white;">Quick Links</h4>
+        <div class="icons">
+            <a href="https://www.instagram.com/venus.on.demand/" target="_blank">
+                <i class="fa-brands fa-instagram"></i>
+            </a>
+            <a href="https://open.spotify.com/intl-de/artist/4SixVKbdv3kaprt4zqWNoD?si=iBgn0QxXS8WATPb0gXRm3A" target="_blank">
+                <i class="fa-brands fa-spotify"></i>
+            </a>
+            <a href="https://github.com/Peofesor" target="_blank">
+                <i class="fa-brands fa-github"></i>
+            </a>
+        </div>
+        <p style="color: white;">Made with <i class="fa-solid fa-heart"></i></p>
+    </section>
+
+    <script src="tanks.js"></script>
+    <script>
+        VenusTanks.create(document.getElementById('vt-canvas'), {
+            overlay: document.getElementById('vt-overlay'),
+            // Global leaderboard (Firebase Firestore). Leave empty to keep scores in the browser only.
+            // Setup: docs/venus-tanks-leaderboard.md
+            leaderboard: { projectId: '', apiKey: '' }
+        });
+
+        // enemy list below the game
+        const intel = document.getElementById('vt-intel');
+        VenusTanks.ENEMY_KEYS.forEach(key => {
+            const t = VenusTanks.TYPES[key];
+            const card = document.createElement('div');
+            card.className = 'vt-intel-card';
+            const icon = document.createElement('canvas');
+            VenusTanks.drawIcon(icon, key, 56);
+            const info = document.createElement('div');
+            const name = document.createElement('strong');
+            name.textContent = t.name;
+            const desc = document.createElement('p');
+            desc.textContent = t.desc;
+            info.append(name, desc);
+            card.append(icon, info);
+            intel.appendChild(card);
+        });
+
+        var navLinks = document.getElementById("navLinks");
+        function showMenu() {
+            navLinks.style.right = "0";
+        }
+        function hideMenu() {
+            navLinks.style.right = "-200px";
+        }
+    </script>
+</body>
+
+</html>

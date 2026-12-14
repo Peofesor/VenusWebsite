@@ -38,6 +38,23 @@
     <!-- Games Section -->
     <section class="games">
         <div class="column">
+            <!-- Venus Tanks -->
+            <div class="game-panel" id="venus-tanks">
+                <div class="frame-container">
+                    <canvas class="vt-demo" id="vt-demo" aria-label="Venus Tanks gameplay demo"></canvas>
+                    <a href="tanks.html" class="hero-btn-black">
+                        <i class="fa-solid fa-gamepad"></i> Play in your browser
+                    </a>
+                </div>
+                <div class="text-container">
+                    <h3>Venus Tanks | <i class="fa-brands fa-js"></i> JavaScript &amp; HTML5 Canvas</h3>
+                    <p>A top-down ricochet tank shooter, playable right here in the browser.
+                        Solo, co-op, versus and online, built without an engine.
+                    </p>
+                    <br>
+                    <a href="tanks.html" class="hero-btn">Play Venus Tanks</a>
+                </div>
+            </div>
             <!-- Mooring Simulation -->
             <div class="game-panel" id="unreal-mooring-sim">
                 <div class="text-container">
@@ -229,6 +246,12 @@
         function hideMenu() {
             navLinks.style.right = "-200px";
         }
+    </script>
+
+    <!--------- Venus Tanks attract mode --------->
+    <script src="tanks.js"></script>
+    <script>
+        VenusTanks.create(document.getElementById('vt-demo'), { demo: true });
     </script>
 
     <!--------- JavaScript for Mobile Autoplay Video --------->
