@@ -42,28 +42,91 @@
         <p style="color: white;">and engines I've worked with.<br><br></p>
         <a href="games.html" class="hero-btn">View All</a>
 
-        <div class="row">
-            <div class="games-col">
-                <h3>Hunted Skies</h3>
-                <p>Arcade shooter realised in the Vektoria Engine. Flying above procedurally generated terrain.</p>
-                <a href="games.html#hunted-skies" class="panel-btn">Details</a>
+        <div class="spotlight" aria-roledescription="carousel" aria-label="Game spotlight">
+            <button class="spotlight-arrow prev" aria-label="Previous game"><i class="fa-solid fa-chevron-left"></i></button>
+            <div class="spotlight-viewport">
+                <div class="spotlight-track">
+                    <div class="spotlight-slide">
+                        <div class="spotlight-media">
+                            <canvas class="vt-demo" id="vt-demo" aria-label="Venus Tanks gameplay demo"></canvas>
+                        </div>
+                        <div class="spotlight-text">
+                            <h3>Venus Tanks</h3>
+                            <span class="spotlight-tag"><i class="fa-brands fa-js"></i> JavaScript &amp; HTML5 Canvas</span>
+                            <p>Top-down ricochet tank shooter, playable right here in the browser. Solo, co-op, versus and online.</p>
+                            <a href="tanks.html" class="spotlight-btn">Play Venus Tanks</a>
+                        </div>
+                    </div>
+                    <div class="spotlight-slide">
+                        <div class="spotlight-media">
+                            <video muted loop playsinline preload="none" src="Videos/fender bender trailer.mp4"></video>
+                        </div>
+                        <div class="spotlight-text">
+                            <h3>FenderBender</h3>
+                            <span class="spotlight-tag"><img src="Bilder/unreal-engine-icon.png" alt=""> Unreal Engine C++</span>
+                            <p>Boat mooring simulator with force-based boat physics, rope handling and adjustable fenders.</p>
+                            <a href="games.html#unreal-mooring-sim" class="spotlight-btn">Details</a>
+                        </div>
+                    </div>
+                    <div class="spotlight-slide">
+                        <div class="spotlight-media">
+                            <video muted loop playsinline preload="none" src="Videos/huntedskies_demo.mp4"></video>
+                        </div>
+                        <div class="spotlight-text">
+                            <h3>Hunted Skies</h3>
+                            <span class="spotlight-tag"><img src="Bilder/vektoria_icon.png" alt=""> Vektoria Engine C++</span>
+                            <p>Arcade shooter realised in the Vektoria Engine. Flying above procedurally generated terrain.</p>
+                            <a href="games.html#hunted-skies" class="spotlight-btn">Details</a>
+                        </div>
+                    </div>
+                    <div class="spotlight-slide">
+                        <div class="spotlight-media">
+                            <video muted loop playsinline preload="none" src="Videos/unrealmocap_demo.mp4"></video>
+                        </div>
+                        <div class="spotlight-text">
+                            <h3>Unreal 5 Throwing Game</h3>
+                            <span class="spotlight-tag"><img src="Bilder/unreal-engine-icon.png" alt=""> Unreal Engine 5</span>
+                            <p>Third-person throwing game with custom Motion Capture animations in Unreal Engine 5.</p>
+                            <a href="games.html#unreal-throwing" class="spotlight-btn">Details</a>
+                        </div>
+                    </div>
+                    <div class="spotlight-slide">
+                        <div class="spotlight-media">
+                            <video muted loop playsinline preload="none" src="Videos/flappybird_demo.mp4"></video>
+                        </div>
+                        <div class="spotlight-text">
+                            <h3>Flupy Burd</h3>
+                            <span class="spotlight-tag"><i class="fa-brands fa-unity"></i> Unity Engine C#</span>
+                            <p>A version of flappy bird realised with the Unity Engine. Try beating the high score!</p>
+                            <a href="flappybird.html" class="spotlight-btn">Play Flupy Burd</a>
+                        </div>
+                    </div>
+                    <div class="spotlight-slide">
+                        <div class="spotlight-media">
+                            <video muted loop playsinline preload="none" src="Videos/soloplanner_demo.mp4"></video>
+                        </div>
+                        <div class="spotlight-text">
+                            <h3>SoloPlanner</h3>
+                            <span class="spotlight-tag"><i class="fa-brands fa-unity"></i> Unity Engine C#</span>
+                            <p>A simple sorting game realised in Unity. Built for a logistics company's exhibition stand.</p>
+                            <a href="games.html#solo-planner" class="spotlight-btn">Details</a>
+                        </div>
+                    </div>
+                    <div class="spotlight-slide">
+                        <div class="spotlight-media">
+                            <video muted loop playsinline preload="none" src="Videos/2dplatformer_demo.mp4"></video>
+                        </div>
+                        <div class="spotlight-text">
+                            <h3>2D Platformer</h3>
+                            <span class="spotlight-tag"><img src="Bilder/godot_icon.png" alt=""> Godot Engine GDScript</span>
+                            <p>A 2D platformer with enemies, moving platforms and coins to collect.</p>
+                            <a href="games.html#platformer" class="spotlight-btn">Details</a>
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="games-col">
-                <h3>Unreal 5 Throwing Game</h3>
-                <p>Third-person throwing game with custom Motion Capture animations in Unreal Engine 5.</p>
-                <a href="games.html#unreal-throwing" class="panel-btn">Details</a>
-            </div>
-            <div class="games-col">
-                <h3>Flupy Burd</h3>
-                <p>A version of flappy bird realised with the Unity Engine.</p>
-                <a href="flappybird.html" class="panel-btn">Play Flupy Burd</a>
-                
-            </div>
-            <div class="games-col">
-                <h3>SoloPlanner</h3>
-                <p>A simple sorting game realised in Unity. Built for a logistics company's exhibition stand.</p>
-                <a href="games.html#solo-planner" class="panel-btn">Details</a>
-            </div>
+            <button class="spotlight-arrow next" aria-label="Next game"><i class="fa-solid fa-chevron-right"></i></button>
+            <div class="spotlight-dots"></div>
         </div>
     </section>
 
@@ -95,12 +158,41 @@
         <h1>i make music jo</h1>
         <p>ich schwör das nächste Lied ist echt das beste bis jetzt<br><br></p>
 
-        <div style="display: flex; flex-direction: column; align-items: center; gap: 20px;">
-            <iframe style="border-radius:12px"
-                src="https://open.spotify.com/embed/artist/4SixVKbdv3kaprt4zqWNoD?utm_source=generator" width="90%"
-                height="352" frameBorder="0" allowfullscreen="" allow="autoplay; 
-            clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy">
-            </iframe>
+        <a href="music.html" class="hero-btn-black">View All</a>
+
+        <div class="spotlight spotlight-music" aria-roledescription="carousel" aria-label="Music spotlight">
+            <button class="spotlight-arrow prev" aria-label="Previous track"><i class="fa-solid fa-chevron-left"></i></button>
+            <div class="spotlight-viewport">
+                <div class="spotlight-track">
+                    <div class="spotlight-slide">
+                        <iframe data-src="https://open.spotify.com/embed/artist/4SixVKbdv3kaprt4zqWNoD?utm_source=generator"
+                            title="Venus on Spotify" height="352" frameBorder="0"
+                            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>
+                    </div>
+                    <div class="spotlight-slide">
+                        <iframe data-src="https://open.spotify.com/embed/track/3FudszVSpT7eBjaHAf00RD?utm_source=generator"
+                            title="Spotify track" height="352" frameBorder="0"
+                            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>
+                    </div>
+                    <div class="spotlight-slide">
+                        <iframe data-src="https://open.spotify.com/embed/track/6NwtOhlx9tqLaVV67kcRKC?utm_source=generator"
+                            title="Spotify track" height="352" frameBorder="0"
+                            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>
+                    </div>
+                    <div class="spotlight-slide">
+                        <iframe data-src="https://open.spotify.com/embed/track/5zLLKqduvK9nR1dCGlqJXS?utm_source=generator"
+                            title="Spotify track" height="352" frameBorder="0"
+                            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>
+                    </div>
+                    <div class="spotlight-slide">
+                        <iframe data-src="https://open.spotify.com/embed/track/7toy9w3C4AsixoA7fqziN2?utm_source=generator"
+                            title="Spotify track" height="352" frameBorder="0"
+                            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>
+                    </div>
+                </div>
+            </div>
+            <button class="spotlight-arrow next" aria-label="Next track"><i class="fa-solid fa-chevron-right"></i></button>
+            <div class="spotlight-dots"></div>
         </div>
     </section>
 
@@ -157,6 +249,67 @@
         function hideMenu() {
             navLinks.style.right = "-200px";
         }
+    </script>
+
+    <script src="tanks.js"></script>
+    <script>
+        VenusTanks.create(document.getElementById('vt-demo'), { demo: true });
+
+        // Spotlight carousels: arrows, dots, swipe, arrow keys.
+        // Only the visible slide loads/plays its video or Spotify embed.
+        document.querySelectorAll('.spotlight').forEach(function (root) {
+            var track = root.querySelector('.spotlight-track');
+            var slides = Array.prototype.slice.call(track.children);
+            var dotsBox = root.querySelector('.spotlight-dots');
+            var index = 0;
+
+            var dots = slides.map(function (_, i) {
+                var d = document.createElement('button');
+                d.setAttribute('aria-label', 'Slide ' + (i + 1));
+                d.addEventListener('click', function () { show(i); });
+                dotsBox.appendChild(d);
+                return d;
+            });
+
+            function show(i) {
+                index = (i + slides.length) % slides.length;
+                track.style.transform = 'translateX(' + (-100 * index) + '%)';
+                slides.forEach(function (slide, n) {
+                    var active = n === index;
+                    slide.setAttribute('aria-hidden', active ? 'false' : 'true');
+                    slide.querySelectorAll('a, button, iframe').forEach(function (el) {
+                        el.tabIndex = active ? 0 : -1;
+                    });
+                    dots[n].classList.toggle('active', active);
+                    var video = slide.querySelector('video');
+                    if (video) {
+                        if (active) { video.play().catch(function () {}); }
+                        else { video.pause(); }
+                    }
+                    var frame = slide.querySelector('iframe[data-src]');
+                    if (frame && active && !frame.src) frame.src = frame.dataset.src;
+                });
+            }
+
+            root.querySelector('.prev').addEventListener('click', function () { show(index - 1); });
+            root.querySelector('.next').addEventListener('click', function () { show(index + 1); });
+            root.tabIndex = 0;
+            root.addEventListener('keydown', function (e) {
+                if (e.key === 'ArrowLeft') show(index - 1);
+                if (e.key === 'ArrowRight') show(index + 1);
+            });
+
+            var startX = null;
+            track.addEventListener('touchstart', function (e) { startX = e.touches[0].clientX; }, { passive: true });
+            track.addEventListener('touchend', function (e) {
+                if (startX === null) return;
+                var dx = e.changedTouches[0].clientX - startX;
+                if (Math.abs(dx) > 50) show(index + (dx < 0 ? 1 : -1));
+                startX = null;
+            });
+
+            show(0);
+        });
     </script>
 
 </body>
