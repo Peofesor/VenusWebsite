@@ -1503,6 +1503,23 @@ html.vt-noscroll body {
     height: 1em;
 }
 
+.spotlight-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* solid fills so they stay readable on the yellow cards */
+.spotlight-tag-handmade {
+    background: #2e7d32;
+    color: #ffffff;
+}
+
+.spotlight-tag-vibecoded {
+    background: #7b1fa2;
+    color: #ffffff;
+}
+
 .spotlight-text p {
     padding: 10px 0;
 }
@@ -1598,6 +1615,10 @@ html.vt-noscroll body {
         padding: 15px;
         gap: 10px;
         text-align: center;
+    }
+
+    .spotlight-tags {
+        justify-content: center;
     }
 
     .spotlight-media,
