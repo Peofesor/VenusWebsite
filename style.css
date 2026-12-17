@@ -232,10 +232,9 @@ h3 {
 
 .game-panel {
     flex-basis: 100%;
-    /* dark tint keeps the white text readable on light backgrounds (sky, desert) */
-    background: rgba(0, 0, 0, 0.35);
-    backdrop-filter: blur(100px);
-    -webkit-backdrop-filter: blur(100px);
+    /* dark tint keeps the white text readable on light backgrounds (sky, desert).
+       No backdrop-filter: a 100px blur over these large panels made scrolling lag. */
+    background: rgba(0, 0, 0, 0.45);
     margin: 0 0 100px 0;
     max-width: none;
     display: flex;
