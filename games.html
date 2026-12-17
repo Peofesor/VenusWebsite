@@ -87,7 +87,7 @@
                     <p>This game was created as part of the 6th Semester project led by Prof. Dr. Klaus Ulhaas at the University of Applied Sciences Kempten.</p>
                 </div>
                 <div class="frame-container">
-                    <video autoplay loop muted playsinline>
+                    <video data-lazy-video loop muted playsinline preload="none">
                         <source src="Videos/fender bender trailer.mp4" type="video/mp4">
                         Your browser does not support the video tag.
                     </video>
@@ -99,7 +99,7 @@
             <!--Hunted Skies-->
             <div class="game-panel" id="hunted-skies">
                 <div class="frame-container">
-                    <video autoplay loop muted playsinline>
+                    <video data-lazy-video loop muted playsinline preload="none">
                         <source src="Videos/huntedskies_demo.mp4" type="video/mp4">
                         Your browser does not support the video tag.
                     </video>
@@ -150,7 +150,7 @@
                 </ul>
             </div>
             <div class="frame-container" >
-                <video autoplay loop muted playsinline>
+                <video data-lazy-video loop muted playsinline preload="none">
                     <source src="Videos/unrealmocap_demo.mp4" type="video/mp4">
                     Your browser does not support the video tag.
                 </video>
@@ -171,7 +171,7 @@
                     <a href="flappybird.html" class="hero-btn">Play Flupy Burd</a>
                 </div>
                 <div class="frame-container">
-                    <video autoplay loop muted playsinline>
+                    <video data-lazy-video loop muted playsinline preload="none">
                         <source src="Videos/flappybird_demo.mp4" type="video/mp4">
                         Your browser does not support the video tag.
                     </video>
@@ -183,7 +183,7 @@
             <!--SoloPlanner-->
             <div class="game-panel" id="solo-planner">
                 <div class="frame-container">
-                    <video autoplay loop muted playsinline>
+                    <video data-lazy-video loop muted playsinline preload="none">
                         <source src="Videos/soloplanner_demo.mp4" type="video/mp4">
                         Your browser does not support the video tag.
                     </video>
@@ -210,7 +210,7 @@
                     </p>
                 </div>
                 <div class="frame-container">
-                    <video autoplay loop muted playsinline>
+                    <video data-lazy-video loop muted playsinline preload="none">
                         <source src="Videos/2dplatformer_demo.mp4" type="video/mp4">
                         Your browser does not support the video tag.
                     </video>
@@ -256,19 +256,7 @@
         VenusTanks.create(document.getElementById('vt-demo'), { demo: true });
     </script>
 
-    <!--------- JavaScript for Mobile Autoplay Video --------->
-    <script>
-        // Finde alle Videos auf der Seite
-        document.addEventListener('DOMContentLoaded', function () {
-            const videos = document.querySelectorAll('video');
-            videos.forEach(video => {
-                // Versuche, das Video abzuspielen
-                video.play().catch(error => {
-                    console.log('Autoplay wurde blockiert:', error);
-                });
-            });
-        });
-    </script>
+    <script src="lazy-video.js"></script>
 </body>
 
 </html>

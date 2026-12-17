@@ -42,16 +42,16 @@
                 <div class="frame-container">
                     <div class="carousel">
                         <div class="carousel-track" id="appCarousel">
-                            <video autoplay loop muted playsinline class="carousel-item">
+                            <video data-lazy-video loop muted playsinline preload="none" class="carousel-item">
                                 <source src="Bilder/App/like comment posts.mp4" type="video/mp4">
                             </video>
-                            <video autoplay loop muted playsinline class="carousel-item">
+                            <video data-lazy-video loop muted playsinline preload="none" class="carousel-item">
                                 <source src="Bilder/App/profile and pagination.mp4" type="video/mp4">
                             </video>
-                            <video autoplay loop muted playsinline class="carousel-item">
+                            <video data-lazy-video loop muted playsinline preload="none" class="carousel-item">
                                 <source src="Bilder/App/review.mp4" type="video/mp4">
                             </video>
-                            <video autoplay loop muted playsinline class="carousel-item">
+                            <video data-lazy-video loop muted playsinline preload="none" class="carousel-item">
                                 <source src="Bilder/App/user registration and login auth.mp4" type="video/mp4">
                             </video>
                         </div>
@@ -87,7 +87,7 @@
             <!--Personal Portfolio Website-->
             <div class="game-panel" id="portfolio">
                 <div class="frame-container">
-                    <video autoplay loop muted playsinline>
+                    <video data-lazy-video loop muted playsinline preload="none">
                         <source src="Videos/website.mp4" type="video/mp4">
                         Your browser does not support the video tag.
                     </video>
@@ -118,7 +118,7 @@
             <!--SteeringBehaviors-->
             <div class="game-panel" id="ai-steering">
                 <div class="frame-container">
-                    <video autoplay loop muted playsinline>
+                    <video data-lazy-video loop muted playsinline preload="none">
                         <source src="Videos/aishowcase.mp4" type="video/mp4">
                         Your browser does not support the video tag.
                     </video>
@@ -192,5 +192,6 @@
             updateCarousel();
         }
     </script>
+    <script src="lazy-video.js"></script>
 </body>
 </html>
