@@ -232,8 +232,10 @@ h3 {
 
 .game-panel {
     flex-basis: 100%;
-    background: rgba(255, 255, 255, 0);
+    /* dark tint keeps the white text readable on light backgrounds (sky, desert) */
+    background: rgba(0, 0, 0, 0.35);
     backdrop-filter: blur(100px);
+    -webkit-backdrop-filter: blur(100px);
     margin: 0 0 100px 0;
     max-width: none;
     display: flex;
@@ -301,12 +303,8 @@ h3 {
     color: #ffffff;
 }
 
-/* Specific override for Boat Game (Black) */
-#unreal-mooring-sim .text-container,
-#unreal-mooring-sim .text-container h3,
-#unreal-mooring-sim .text-container p,
-#unreal-mooring-sim .text-container li {
-    color: #000000;
+.game-panel .text-container {
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
 
 
