@@ -15,7 +15,7 @@ body {
 .header {
     min-height: 100vh;
     width: 100%;
-    background-image: url("Bilder/homepage.JPG");
+    background-image: url("Bilder/bg/homepage.jpg");
     background-position: top center;
     background-size: 100% 120%;
     position: relative;
@@ -189,7 +189,7 @@ nav i[class*="fa-"] {
 
 .games-page {
     padding: 0px 0;
-    background-image: url("Bilder/desert.jpg");
+    background-image: url("Bilder/bg/desert.jpg");
     background-position: center;
     background-size: cover;
 }
@@ -322,7 +322,7 @@ h3 {
 }
 
 .programming-portfolio {
-    background-image: url('Bilder/giraffe.jpg');
+    background-image: url("Bilder/bg/giraffe.jpg");
     background-position: center;
     background-size: cover;
 }
@@ -410,7 +410,7 @@ h3 {
 }
 
 .contact-page {
-    background-image: url('Bilder/DSC02168.JPG');
+    background-image: url("Bilder/bg/contact.jpg");
     background-position: center;
     background-size: cover;
 }
