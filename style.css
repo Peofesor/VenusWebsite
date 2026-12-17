@@ -306,6 +306,45 @@ h3 {
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
 }
 
+/* Project tags: engine, language(s), and how it was built */
+.tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin: 10px 0 18px;
+}
+
+.tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    padding: 6px 12px;
+    border-radius: 20px;
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    text-shadow: none;
+    white-space: nowrap;
+}
+
+.tag img {
+    height: 1.1em;
+}
+
+.tag-handmade {
+    background: rgba(76, 175, 80, 0.25);
+    border-color: rgba(129, 199, 132, 0.7);
+}
+
+.tag-vibecoded {
+    background: rgba(171, 71, 188, 0.25);
+    border-color: rgba(206, 147, 216, 0.7);
+}
+
 
 
 /*-- programming --*/
