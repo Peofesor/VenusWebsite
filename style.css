@@ -167,6 +167,9 @@ a {
     display: flex;
     flex-direction: column;
     gap: 2rem;
+    /* room for the hover glow, which the parent's overflow-x: hidden would clip */
+    padding: 0 25px;
+    box-sizing: border-box;
 }
 
 /* Desktop: Icons ausblenden */
@@ -481,14 +484,16 @@ h3 {
 }
 
 .facilities-col {
-    flex-basis: 23%;
+    flex: 0 1 300px;
+    width: 300px;
+    max-width: 100%;
     border-radius: 10px;
     margin-bottom: 0;
     text-align: left;
     transition: 0.5s;
     position: relative;
     overflow: hidden;
-    max-height: 300px;
+    aspect-ratio: 1 / 1;
 }
 
 .facilities-col:hover {
@@ -497,9 +502,8 @@ h3 {
 
 .facilities-col img {
     border-radius: 10px;
-    width: 300px;
-    height: 300px;
-    max-width: 100%;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
     display: block;
 }
@@ -734,6 +738,11 @@ h3 {
     .row {
         flex-direction: column;
         gap: 20px;
+    }
+
+    .facilities-col {
+        flex: none;
+        margin: 0 auto;
     }
 
     /* FIX: Panels auf Mobile richtig anzeigen */
