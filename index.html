@@ -131,26 +131,51 @@
     </section>
 
     <section class="games">
-        <h1 style="color: white;">Programming Projects</h1>
+        <h1 style="color: white;">Coding Projects</h1>
         <p style="color: white;">Apps, tools and simulations I've built.<br><br></p>
         <a href="programming.html" class="hero-btn">View All</a>
 
-        <div class="row">
-            <div class="games-col">
-                <h3>React Native App</h3>
-                <p>Full stack social media app with real-time updates, auth, posts, likes and comments – powered by Supabase.</p>
-                <a href="programming.html#full-stack-app" class="panel-btn">Details</a>
+        <div class="spotlight" aria-roledescription="carousel" aria-label="Coding spotlight">
+            <button class="spotlight-arrow prev" aria-label="Previous project"><i class="fa-solid fa-chevron-left"></i></button>
+            <div class="spotlight-viewport">
+                <div class="spotlight-track">
+                    <div class="spotlight-slide">
+                        <div class="spotlight-media">
+                            <video class="contain" muted loop playsinline preload="none" src="Bilder/App/like comment posts.mp4"></video>
+                        </div>
+                        <div class="spotlight-text">
+                            <h3>React Native App</h3>
+                            <span class="spotlight-tag"><i class="fa-brands fa-react"></i> JavaScript &amp; React Native</span>
+                            <p>Full stack social media app with real-time updates, auth, posts, likes and comments – powered by Supabase.</p>
+                            <a href="programming.html#full-stack-app" class="spotlight-btn">Details</a>
+                        </div>
+                    </div>
+                    <div class="spotlight-slide">
+                        <div class="spotlight-media">
+                            <video muted loop playsinline preload="none" src="Videos/website.mp4"></video>
+                        </div>
+                        <div class="spotlight-text">
+                            <h3>This Website</h3>
+                            <span class="spotlight-tag"><i class="fa-brands fa-html5"></i> HTML, CSS &amp; JavaScript</span>
+                            <p>Hand-crafted multi-page portfolio built from scratch with HTML, CSS &amp; JavaScript. Fully responsive.</p>
+                            <a href="programming.html#portfolio" class="spotlight-btn">Details</a>
+                        </div>
+                    </div>
+                    <div class="spotlight-slide">
+                        <div class="spotlight-media">
+                            <video muted loop playsinline preload="none" src="Videos/aishowcase.mp4"></video>
+                        </div>
+                        <div class="spotlight-text">
+                            <h3>AI Steering Behaviors</h3>
+                            <span class="spotlight-tag"><img src="Bilder/cplusplus_icon.png" alt=""> C++ &amp; Vektoria Engine</span>
+                            <p>Flocking simulation and decision trees with force-based steering behaviors.</p>
+                            <a href="programming.html#ai-steering" class="spotlight-btn">Details</a>
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="games-col">
-                <h3>This Website</h3>
-                <p>Hand-crafted multi-page portfolio built from scratch with HTML, CSS & JavaScript. Fully responsive.</p>
-                <a href="programming.html#portfolio" class="panel-btn">Details</a>
-            </div>
-            <div class="games-col">
-                <h3>AI Steering Behaviors</h3>
-                <p>Flocking simulation and decision trees with force-based steering behaviors in C++ & Vektoria Engine.</p>
-                <a href="programming.html#ai-steering" class="panel-btn">Details</a>
-            </div>
+            <button class="spotlight-arrow next" aria-label="Next project"><i class="fa-solid fa-chevron-right"></i></button>
+            <div class="spotlight-dots"></div>
         </div>
     </section>
 

@@ -1424,6 +1424,11 @@ html.vt-noscroll body {
     background: #2a120a;
 }
 
+.spotlight-media video.contain {
+    object-fit: contain;
+    background: #000;
+}
+
 .spotlight-media canvas.vt-demo {
     aspect-ratio: 3 / 2;
 }
