@@ -1476,7 +1476,8 @@
       if (t.team === 1) {
         stats.kills[t.type] = (stats.kills[t.type] || 0) + 1;
         killedSpawns.add(t.spawn);
-        if (!demo) score += KILL_POINTS[t.type] || 100;
+        if (t.dummy) pgDummies.push({ type: t.type, x: t.home.x, y: t.home.y, t: PG_DUMMY_BACK });
+        else if (!demo) score += KILL_POINTS[t.type] || 100;
       }
     }
 
@@ -1497,6 +1498,7 @@
           grid[r * COLS + c] = EMPTY;
           gridVer++;
           wallsDirty = true;
+          crateGone(c, r);
           emit('c', cx, cy);
         }
       }
@@ -2091,6 +2093,90 @@
       setState('intro');
     }
 
+    function loadPlayground() {
+      mission = 1;
+      parseMap(PLAYGROUND_MAP);
+      spawns = [];
+      killedSpawns = new Set();
+      attempts = 0;
+      newLevelVisuals(4242);
+      spawnTanks();
+      const p = makeTank('player', PG_CENTER.x, PG_CENTER.y, 0);
+      p.pid = 0;
+      p.cool = 0;
+      p.turret = -Math.PI / 2;
+      p.body = -Math.PI / 2;
+      players[0] = p;
+      tanks.push(p);
+      for (const [type, x, y] of PG_DUMMIES) spawnDummy(type, x, y);
+      pads = POWERUP_KEYS.map((key, i) => {
+        const a = -Math.PI / 2 + i / POWERUP_KEYS.length * TAU;
+        return { key, x: PG_CENTER.x + Math.cos(a) * PG_ITEM_R, y: PG_CENTER.y + Math.sin(a) * PG_ITEM_R, on: true, t: 0, age: 1 };
+      });
+      pgDummies = [];
+      pgCrates = [];
+    }
+
+    function spawnDummy(type, x, y) {
+      const t = makeTank(type, x, y, 1);
+      t.dummy = true;
+      t.aiDriven = false;
+      t.home = { x, y };
+      t.turret = t.body = Math.atan2(PG_CENTER.y - y, PG_CENTER.x - x);
+      tanks.push(t);
+      return t;
+    }
+
+    function startPlayground() {
+      unlockAudio();
+      mode = 'playground';
+      lives = 3;
+      score = 0;
+      stats = { kills: {}, from: 1, runTime: 0 };
+      resetInputs();
+      loadPlayground();
+      setState('intro');
+    }
+
+    // pedestals refill, dummies and sandstone come back after a moment
+    function updatePlayground(dt) {
+      for (const pad of pads) {
+        if (!pad.on) {
+          pad.t -= dt;
+          if (pad.t <= 0) { pad.on = true; pad.age = 0; }
+          continue;
+        }
+        pad.age += dt;
+        const p = players[0];
+        if (p && p.alive && hypot(p.x - pad.x, p.y - pad.y) < TANK_R + 16) {
+          givePowerup(p, pad.key);
+          pad.on = false;
+          pad.t = PG_ITEM_BACK;
+        }
+      }
+      const free = (x, y, r) => !tanks.some(t => t.alive && hypot(t.x - x, t.y - y) < r);
+      pgDummies = pgDummies.filter(d => {
+        d.t -= dt;
+        if (d.t > 0 || !free(d.x, d.y, TANK_R * 2 + 4)) return true;
+        spawnDummy(d.type, d.x, d.y);
+        emit('p', d.x, d.y);
+        return false;
+      });
+      pgCrates = pgCrates.filter(k => {
+        k.t -= dt;
+        const x = (k.c + 0.5) * TILE, y = (k.r + 0.5) * TILE;
+        if (k.t > 0 || !free(x, y, TANK_R + 24) || bullets.some(b => !b.dead && hypot(b.x - x, b.y - y) < 30)) return true;
+        grid[k.r * COLS + k.c] = CRATE;
+        gridVer++;
+        wallsDirty = true;
+        return false;
+      });
+    }
+
+    function crateGone(c, r) {
+      if (mode === 'playground') pgCrates.push({ c, r, t: PG_CRATE_BACK });
+    }
+
     function toMenu() {
       mode = 'solo';
       ui.view = 'main';
@@ -2125,12 +2211,16 @@
         if (t.def.cloak) t.cloak = clamp(t.cloak + (t.reveal > 0 ? -dt * 6 : dt * 0.8), 0, 1);
         if (t.pid !== undefined && !demo) {
           if (state === 'play') updatePlayerTank(t, inputs[t.pid], dt); else drive(t, 0, 0, dt);
+        } else if (t.dummy) {
+          drive(t, 0, 0, dt);
         } else {
           updateAI(t, dt);
         }
         moveTank(t, dt);
       }
       separateTanks();
+      updateItem(dt);
+      if (mode === 'playground' && state === 'play') updatePlayground(dt);
       for (const b of bullets) updateBullet(b, dt);
       updateMines(dt);
       collisions();
@@ -2148,6 +2238,8 @@
         } else {
           vs.endT = 0;
         }
+      } else if (state === 'play' && mode === 'playground') {
+        if (!alive.length) setState('dead');
       } else if (state === 'play') {
         const enemiesLeft = tanks.some(t => t.alive && t.team === 1);
         if (!alive.length) {
@@ -2168,11 +2260,12 @@
         vs.endT = 0;
         loadArena();
         setState('intro');
-      } else if (state === 'dead' && stateT > 2.4) {
-        if (demo) { loadMission(1 + Math.floor(Math.random() * 14)); setState('intro'); }
+      } else if (state === 'dead' && stateT > (mode === 'playground' ? 1.4 : 2.4)) {
+        if (mode === 'playground') { loadPlayground(); setState('play'); }
+        else if (demo) { loadMission(1 + Math.floor(Math.random() * 14)); setState('intro'); }
         else if (lives <= 0) { ui.finished = false; persist(); setState('over'); }
         else { spawnTanks(); tracks = []; setState('intro'); }
-      } else if (state === 'clear' && stateT > 2.6) {
+      } else if (state === 'clear' && stateT > (demo ? 2.6 : CLEAR_TIME)) {
         if (demo) { loadMission(1 + Math.floor(Math.random() * 14)); setState('intro'); return; }
         const next = mission + 1;
         if (mode === 'solo') save.best = Math.max(save.best, mission);
@@ -2486,7 +2579,7 @@
         ctx.stroke();
         ctx.restore();
       }
-      if (t.pid !== undefined && mode !== 'solo' && !demo) {
+      if (t.pid !== undefined && (mode === 'coop' || mode === 'versus') && !demo) {
         text(`P${t.pid + 1}`, t.x, t.y - 27, 11, 'center', t.def.color, 800);
       }
     }
@@ -3023,9 +3116,11 @@
     }
 
     function drawBanner() {
-      let title = null, sub = null, icons = null, color = '#fff';
+      let title = null, sub = null, icons = null, color = '#fff', kills = null;
       if (state === 'intro') {
-        if (mode === 'versus') {
+        if (mode === 'playground') {
+          title = 'PLAYGROUND';
+        } else if (mode === 'versus') {
           title = `ROUND ${vs.round}`;
           sub = `Player 1  ${vs.wins[0]} : ${vs.wins[1]}  Player 2`;
         } else {
@@ -3127,12 +3222,15 @@
       const notice = ui.notice ? `<p class="vt-notice">${esc(ui.notice)}</p>` : '';
       const err = ui.error ? `<p class="vt-error">${esc(ui.error)}</p>` : '';
       switch (ui.view) {
-        case 'coop':
-          return `<h2>LOCAL CO-OP</h2><p class="vt-sub">Two tanks, one campaign, shared lives.</p>${controlsHtml()}
-            <div class="vt-btns">${btn('coop-start', 'Start · Mission 1')}${ccp > 1 ? btn('coop-continue', `Continue · Mission ${ccp}`) : ''}${btn('back', 'Back')}</div>`;
-        case 'versus':
-          return `<h2>LOCAL VERSUS</h2><p class="vt-sub">One arena, two tanks. First to ${VS_TARGET} round wins.</p>${controlsHtml()}
-            <div class="vt-btns">${btn('vs-start', 'Start')}${btn('back', 'Back')}</div>`;
+        case 'local':
+          return `<h2>LOCAL</h2><p class="vt-sub">Two players, one keyboard.</p>
+            <div class="vt-modes">
+              <div><b>Co-op</b><p class="vt-small">Two tanks, one campaign, shared lives.</p>
+                <div class="vt-btns">${btn('coop-start', 'Co-op · Mission 1')}${ccp > 1 ? btn('coop-continue', `Co-op · Mission ${ccp}`) : ''}</div></div>
+              <div><b>Versus</b><p class="vt-small">One arena, best of three rounds.</p>
+                <div class="vt-btns">${btn('vs-start', 'Versus')}</div></div>
+            </div>${controlsHtml()}
+            <div class="vt-btns">${btn('back', 'Back')}</div>`;
         case 'online':
           return `<h2>ONLINE</h2><p class="vt-sub">Co-op or versus with a friend, browser to browser.</p>
             <div class="vt-btns">${btn('host', 'Host a game')}${btn('join-view', 'Join a game')}${btn('back', 'Back')}</div>`;
@@ -3156,16 +3254,16 @@
             return `<h2>VENUS TANKS</h2>${notice}
               <div class="vt-btns vt-grid">
                 ${btn('solo', 'Solo')}${cp > 1 ? btn('solo-continue', `Solo · Mission ${cp}`) : ''}
-                ${btn('view-online', 'Online')}${btn('view-board', 'Leaderboard')}
-                ${fsButton()}
+                ${btn('view-online', 'Online')}${btn('playground', 'Playground')}
+                ${btn('view-board', 'Leaderboard')}${fsButton()}
               </div>
               <p class="vt-small">Left thumb drives · right thumb aims, let go to fire · MINE button lays a mine</p>`;
           }
           return `<h2>VENUS TANKS</h2><p class="vt-sub">Ricochet tank battles on the surface of Venus</p>${notice}
             <div class="vt-btns vt-grid">
               ${btn('solo', 'Solo')}${cp > 1 ? btn('solo-continue', `Solo · Mission ${cp}`) : ''}
-              ${btn('view-coop', 'Local co-op')}${btn('view-versus', 'Local versus')}
-              ${btn('view-online', 'Online')}${btn('view-board', 'Leaderboard')}
+              ${btn('view-local', 'Local')}${btn('view-online', 'Online')}
+              ${btn('playground', 'Playground')}${btn('view-board', 'Leaderboard')}
             </div>
             <div class="vt-keys">${P1_KEYS}<span><kbd>P</kbd> pause</span></div>`;
       }
@@ -3382,7 +3480,7 @@
       switch (a) {
         case 'solo': save.checkpoint = 1; persist(); startCampaign('solo', 1); break;
         case 'solo-continue': startCampaign('solo', save.checkpoint || 1); break;
-        case 'view-coop': case 'view-versus': case 'view-online': case 'view-board':
+        case 'view-local': case 'view-online': case 'view-board':
           ui.view = a.slice(5); ui.notice = ''; ui.error = '';
           if (ui.view === 'board') loadBoard(ui.boardMode); else updateOverlay();
           break;
@@ -3390,6 +3488,7 @@
         case 'coop-start': case 'lobby-coop': startCampaign('coop', 1); break;
         case 'coop-continue': case 'lobby-coop-continue': startCampaign('coop', save.coopCheckpoint || 1); break;
         case 'vs-start': case 'lobby-vs': case 'rematch': startVersus(); break;
+        case 'playground': startPlayground(); break;
         case 'host':
           ui.view = 'host'; ui.code = ''; ui.error = ''; ui.net = 'creating';
           updateOverlay();
@@ -3494,6 +3593,14 @@
           return;
         }
         if (!down) return;
+        if ((testMode || mode === 'playground') && role !== 'guest' && state === 'play' && (/^Digit[0-9]$/.test(code) || code === 'KeyR')) {
+          const n = code === 'KeyR' ? -1 : +code.slice(5), p = players[0];
+          if (n >= 1 && n <= POWERUP_KEYS.length && p && p.alive) givePowerup(p, POWERUP_KEYS[n - 1]);
+          else if (n === -1 && mode === 'playground') for (const pad of pads) { pad.on = true; pad.age = 0; }
+          else if (n === -1) spawnItem();
+          else if (n === 0 && p) { p.weapon = null; p.shots = 0; p.shield = false; p.turboT = 0; p.ammoT = 0; }
+          return;
+        }
         if (code === 'KeyP' || code === 'Escape') {
           if (state === 'paused' || engaged()) { e.preventDefault(); togglePause(); }
         } else if (code === 'KeyM' && state !== 'menu') {

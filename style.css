@@ -1109,6 +1109,28 @@ body.tanks-page .header {
     margin-top: 6px;
 }
 
+.vt-modes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin: 12px 0 4px;
+}
+
+.vt-modes > div {
+    padding: 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.vt-modes .vt-small {
+    margin: 4px 0 10px;
+}
+
+.vt-modes .vt-btns {
+    margin: 0;
+    flex-direction: column;
+}
+
 .vt-submit {
     display: flex;
     gap: 8px;
