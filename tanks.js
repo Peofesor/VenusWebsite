@@ -51,6 +51,17 @@
       speed: 140, bodyTurn: 11, bullets: 5, bounces: 1, bulletSpeed: 280, fireCd: 0.1, mines: 2,
       turretTurn: 5, behave: 'kite', prefer: 240, bank: 1, predict: 0.6, dodge: 0.8, think: 1.2, jitter: 0.03,
     },
+    // the buddy-turret power-up: a friendly gun that can't move, one per player colour
+    buddy: {
+      name: 'Buddy', color: '#7fb8ff', dark: '#2a5fae', speed: 0, turretTurn: 3,
+      bullets: 2, bounces: 1, bulletSpeed: 300, fireCd: 1.1, mines: 0,
+      behave: 'static', bank: 1, predict: 0.5, dodge: 0, think: 1, jitter: 0.03,
+    },
+    buddy2: {
+      name: 'Buddy', color: '#ff9fcf', dark: '#a3175f', speed: 0, turretTurn: 3,
+      bullets: 2, bounces: 1, bulletSpeed: 300, fireCd: 1.1, mines: 0,
+      behave: 'static', bank: 1, predict: 0.5, dodge: 0, think: 1, jitter: 0.03,
+    },
     a: {
       name: 'Sentry', desc: 'Stationary turret. Slow shells, one bounce.',
       color: '#d8b47c', dark: '#8c6b3c', speed: 0, turretTurn: 1.4,
@@ -107,9 +118,51 @@
     },
   };
   const ENEMY_KEYS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
-  const TYPE_KEYS = ['player', 'player2', ...ENEMY_KEYS];   // index <-> key for network snapshots
+  const TYPE_KEYS = ['player', 'player2', ...ENEMY_KEYS, 'buddy', 'buddy2'];   // index <-> key for network snapshots
   const TYPE_INDEX = Object.fromEntries(TYPE_KEYS.map((k, i) => [k, i]));
   const KILL_POINTS = { a: 100, b: 150, c: 200, d: 250, e: 300, f: 400, g: 500, h: 600, i: 1000 };
+
+  // ------------------------------------------------------------------
+  // Power-ups: one at a time appears near the middle of the map
+  // ------------------------------------------------------------------
+  const POWERUPS = {
+    rocket: { name: 'ROCKET', color: '#ff9f1c', shots: 6 },
+    bounce: { name: 'BOUNCE ROCKET', color: '#8ac926', shots: 3 },
+    triple: { name: 'TRIPLE SHOT', color: '#4cc9f0', shots: 5 },
+    homing: { name: 'HOMING ROCKET', color: '#ef233c', shots: 4 },
+    drill: { name: 'DRILL', color: '#d4a373', shots: 6 },
+    ammo: { name: 'AMMO PACK', color: '#dbe8ff', time: 15 },
+    shield: { name: 'SHIELD', color: '#7bdff2' },
+    turbo: { name: 'TURBO', color: '#ffd166', time: 10 },
+    buddy: { name: 'BUDDY TURRET', color: '#9be564' },
+  };
+  const POWERUP_KEYS = Object.keys(POWERUPS);
+  const WEAPONS = ['rocket', 'bounce', 'triple', 'homing', 'drill'];
+  // Playground: every power-up on a pedestal, a ring of sandstone and dummy targets that never fight back
+  const PLAYGROUND_MAP = [
+    '......................',
+    '......................',
+    '.......xxx..xxx.......',
+    '.....xxx......xxx.....',
+    '....xx..........xx....',
+    '....x............x....',
+    '......................',
+    '......................',
+    '....x............x....',
+    '....xx..........xx....',
+    '.....xxx......xxx.....',
+    '.......xxx..xxx.......',
+    '......................',
+    '......................',
+  ];
+  const PG_CENTER = { x: 480, y: 320 };
+  const PG_DUMMIES = [['a', 480, 80], ['b', 790, 120], ['c', 850, 320], ['d', 790, 520], ['e', 480, 560], ['f', 170, 520], ['g', 110, 320], ['i', 170, 120]];
+  const PG_ITEM_R = 85, PG_ITEM_BACK = 2.5, PG_DUMMY_BACK = 2, PG_CRATE_BACK = 7;
+  const ITEM_FIRST = 6, ITEM_NEXT = 12;    // seconds until the first item / the next one after a pickup
+  const AMMO_BONUS = 3, TURBO_FACTOR = 1.6;
+  // shell kinds, also used in network snapshots
+  const HOMING_RANGE = 230;            // px: homing rockets only feel enemies this close
+  const SHELL = { normal: 0, rocket: 1, bounce: 2, homing: 3, drill: 4 };
 
   // ------------------------------------------------------------------
   // Campaign maps: 22 x 14 interior, the outer wall ring is added automatically.
@@ -608,6 +661,8 @@
     mine() { this.tone(660, 0.08, 'sine', 0.08); this.tone(880, 0.08, 'sine', 0.05); },
     blip() { this.tone(1300, 0.03, 'sine', 0.025); },
     fizzle() { this.tone(200, 0.06, 'square', 0.03, 120); },
+    pickup() { [660, 880, 1175].forEach((n, i) => setTimeout(() => this.tone(n, 0.1, 'triangle', 0.06), i * 60)); },
+    shieldBreak() { this.tone(1400, 0.15, 'triangle', 0.06, 400); this.noise(0.15, 0.08, 3000); },
     jingle(up) {
       const notes = up ? [523, 659, 784, 1047] : [392, 330, 262, 196];
       notes.forEach((n, i) => setTimeout(() => this.tone(n, 0.18, 'triangle', 0.07), i * 120));
@@ -969,6 +1024,13 @@
     let vs = { round: 1, wins: [0, 0], roundWinner: -1, order: 0, endT: 0 };
     let running = true, visible = true, rafId = 0, nextTankId = 1, prevState = 'play';
     let netEvents = [], snapT = 0, inputSendT = 0, guestRecvT = 0;
+    let item = null, itemT = ITEM_FIRST;     // the power-up waiting on the map
+    let netUrgent = false;                   // host: a fire/mine press from the guest wants an answer now
+    let snapSeq = 0, inputSeq = 0, lastSnapQ = -1, lastInputQ = -1, guestGridVer = -1, clockOff = null;
+    let ghostMines = [];                     // guest: own mines shown before the host confirms them
+    let carry = {};                          // pid -> power-ups a player takes into the next mission
+    let pads = [], pgDummies = [], pgCrates = [];   // playground: item pedestals, dummies and crates waiting to come back
+    const testMode = !demo && typeof location !== 'undefined' && new URLSearchParams(location.search).has('test');
     const guestTanks = new Map();
     const ui = { view: 'main', code: '', net: '', error: '', notice: '', boardMode: 'solo', board: null, name: save.name || '', submitted: false, submitting: false, finished: false };
 
@@ -1060,6 +1122,8 @@
       mines = [];
       players = [];
       missionTime = 0;
+      item = null;
+      itemT = testMode ? 2 : ITEM_FIRST;
       spawns.forEach((s, i) => {
         const x = (s.c + 0.5) * TILE, y = (s.r + 0.5) * TILE;
         if (s.pid !== undefined) {
@@ -1090,6 +1154,7 @@
       return {
         id: nextTankId++, type, def, team, x, y, vx: 0, vy: 0, body: 0, turret: 0, alive: true, pid: undefined,
         cool: rand(0.4, 1.2), bulletsOut: 0, minesOut: 0, tread: 0, trackAcc: 0, cloak: 0, reveal: 0,
+        weapon: null, shots: 0, shield: false, turboT: 0, ammoT: 0,
         aiDriven: team === 1 || demo,
         ai: { planT: rand(0.2, 0.8), path: [], aimT: rand(0, 0.3), aim: null, mineT: rand(1, 3), fleeFrom: null, stuckT: 0, lastX: x, lastY: y, idleAim: rand(TAU) },
       };
@@ -1265,6 +1330,26 @@
       drawTank(g, x, y, body, turret, { color: '#3a2a24', dark: '#1d1411' }, 1, 0, 1);
       g.restore();
     }
+    function pickupFx(x, y, key) {
+      const pu = POWERUPS[key];
+      for (let i = 0; i < 18; i++) {
+        const a = rand(TAU), s = rand(40, 160);
+        addP({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rand(0.25, 0.5), size: rand(2, 4), kind: 'spark', drag: 4 });
+      }
+      addP({ x, y, vx: 0, vy: 0, life: 0.35, size: 34, kind: 'ring' });
+      // stack labels when several power-ups are picked up in quick succession
+      const stacked = particles.filter(p => p.kind === 'label' && p.t < 0.8 && Math.abs(p.x - x) < 80).length;
+      addP({ x, y: y - 30 - stacked * 16, vx: 0, vy: -28, life: 1.4, size: 13, kind: 'label', text: pu.name, color: pu.color });
+      Sfx.pickup();
+    }
+    function shieldFx(x, y) {
+      for (let i = 0; i < 16; i++) {
+        const a = rand(TAU), s = rand(60, 180);
+        addP({ x: x + Math.cos(a) * 20, y: y + Math.sin(a) * 20, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rand(0.2, 0.45), size: rand(2, 3.5), kind: 'spark', drag: 4 });
+      }
+      addP({ x, y, vx: 0, vy: 0, life: 0.3, size: 30, kind: 'ring' });
+      Sfx.shieldBreak();
+    }
     function crateFx(cx, cy) {
       for (let i = 0; i < 10; i++) {
         const a = rand(TAU), s = rand(40, 180);
@@ -1317,9 +1402,23 @@
     }
 
     // ---------------- actions ----------------
+    const maxShells = t => t.def.bullets + (t.ammoT > 0 ? AMMO_BONUS : 0);
+
+    // What the next shot looks like: the tank's own shell, or the power-up weapon.
+    function shotSpec(t) {
+      const d = t.def;
+      switch (t.weapon) {
+        case 'rocket': return { kind: SHELL.rocket, speed: 560, bounces: 1, rocket: true };
+        case 'bounce': return { kind: SHELL.bounce, speed: 500, bounces: 2, rocket: true };
+        case 'homing': return { kind: SHELL.homing, speed: 210, bounces: 0, rocket: true };
+        case 'drill': return { kind: SHELL.drill, speed: 150, bounces: 0, rocket: false };
+        default: return { kind: d.rocket ? SHELL.rocket : SHELL.normal, speed: d.bulletSpeed, bounces: d.bounces, rocket: !!d.rocket };
+      }
+    }
+
     function fire(t) {
       const d = t.def;
-      if (t.cool > 0 || t.bulletsOut >= d.bullets) return false;
+      if (t.cool > 0 || t.bulletsOut >= maxShells(t)) return false;
       t.cool = d.fireCd;
       const a = t.turret, ca = Math.cos(a), sa = Math.sin(a);
       const mx = t.x + ca * 24, my = t.y + sa * 24;
@@ -1328,13 +1427,19 @@
         if (!t.aiDriven && !(role === 'host' && t.pid === 1)) Sfx.fizzle();
         return false;
       }
-      bullets.push({
-        x: mx, y: my, vx: ca * d.bulletSpeed, vy: sa * d.bulletSpeed, speed: d.bulletSpeed,
-        bounces: d.bounces, rocket: !!d.rocket, owner: t, team: t.team, r: d.rocket ? 5 : 4, age: 0, dead: false, trailT: 0,
-      });
-      t.bulletsOut++;
+      const spec = shotSpec(t);
+      const angles = t.weapon === 'triple' ? [a - 0.22, a, a + 0.22] : [a];
+      for (const aa of angles) {
+        bullets.push({
+          x: mx, y: my, vx: Math.cos(aa) * spec.speed, vy: Math.sin(aa) * spec.speed, speed: spec.speed,
+          bounces: spec.bounces, rocket: spec.rocket, kind: spec.kind, owner: t, team: t.team,
+          r: spec.rocket ? 5 : 4, age: 0, dead: false, trailT: 0,
+        });
+        t.bulletsOut++;
+      }
+      if (t.weapon && --t.shots <= 0) { t.weapon = null; t.shots = 0; }
       t.reveal = 0.45;
-      emit('m', mx, my, a, d.rocket ? 1 : 0);
+      emit('m', mx, my, a, spec.rocket ? 1 : 0);
       return true;
     }
 
@@ -1349,6 +1454,13 @@
 
     function killTank(t) {
       if (!t.alive) return;
+      if (t.shield) {
+        t.shield = false;
+        t.shieldT = 0.6;                  // brief grace so one blast can't hit twice
+        emit('s', t.x, t.y);
+        return;
+      }
+      if (t.shieldT > 0) return;
       t.alive = false;
       emit('x', t.x, t.y, 0);
       emit('w', t.x, t.y, t.body, t.turret + rand(-0.6, 0.6));
@@ -1427,8 +1539,9 @@
       t.body += clamp(diff, -turn, turn);
       const left = Math.abs(angDiff(target, t.body));
       const f = left < 0.3 ? 1 : left < 0.9 ? 0.45 : 0.1;
-      t.vx = dx * d.speed * f;
-      t.vy = dy * d.speed * f;
+      const speed = d.speed * (t.turboT > 0 ? TURBO_FACTOR : 1);
+      t.vx = dx * speed * f;
+      t.vy = dy * speed * f;
     }
 
     function addTrack(t, moved) {
@@ -1470,17 +1583,24 @@
 
     function updateBullet(b, dt) {
       b.age += dt;
+      if (b.kind === SHELL.homing) {
+        if (b.age > 12) { killBullet(b); return; }   // safety net against endless circling
+        if (b.age > 0.35) steerHoming(b, dt);
+      }
       const n = Math.max(1, Math.ceil(b.speed * dt / 4));
       for (let i = 0; i < n && !b.dead; i++) {
         const sx = b.vx * dt / n, sy = b.vy * dt / n;
         const nx = b.x + sx, ny = b.y + sy;
         if (blocksShell(tileAtPx(nx, ny))) {
+          // the drill digs through sandstone and keeps going; it dies on solid walls
+          if (b.kind === SHELL.drill && tileAtPx(nx, ny) === CRATE) { drillCrate(nx, ny); continue; }
           if (b.bounces <= 0) { killBullet(b); return; }
           const hx = blocksShell(tileAtPx(nx, b.y)), hy = blocksShell(tileAtPx(b.x, ny));
           if (hx) b.vx = -b.vx;
           if (hy) b.vy = -b.vy;
           if (!hx && !hy) { b.vx = -b.vx; b.vy = -b.vy; }
           b.bounces--;
+          b.bounceAge = b.age;
           emit('p', b.x, b.y);
           emit('b');
           continue;
@@ -1489,6 +1609,39 @@
         b.y = ny;
       }
       rocketTrail(b, dt);
+    }
+
+    // Homing rockets fly straight until an enemy comes within HOMING_RANGE and in sight. They lock
+    // on to it and keep it while it stays in range; the turn rate builds up slowly, so they fly one
+    // calm arc instead of weaving between targets. Out of range or out of sight, they fly straight on.
+    function steerHoming(b, dt) {
+      const near = o => o && o.alive && hypot(o.x - b.x, o.y - b.y) < HOMING_RANGE && clearLine(b.x, b.y, o.x, o.y);
+      if (!near(b.target)) {
+        let bd = Infinity;
+        b.target = null;
+        for (const o of tanks) {
+          if (o.team === b.team || !near(o)) continue;
+          const d = hypot(o.x - b.x, o.y - b.y);
+          if (d < bd) { bd = d; b.target = o; }
+        }
+      }
+      const cur = Math.atan2(b.vy, b.vx), tg = b.target;
+      let want = 0;   // nothing in range: ease back to flying straight
+      if (tg) want = clamp(angDiff(Math.atan2(tg.y - b.y, tg.x - b.x), cur) * 4, -1.8, 1.8);
+      b.turn = (b.turn || 0) + (want - (b.turn || 0)) * Math.min(1, 3 * dt);
+      const na = cur + b.turn * dt;
+      b.vx = Math.cos(na) * b.speed;
+      b.vy = Math.sin(na) * b.speed;
+    }
+
+    function drillCrate(x, y) {
+      const c = Math.floor(x / TILE), r = Math.floor(y / TILE);
+      grid[r * COLS + c] = EMPTY;
+      gridVer++;
+      wallsDirty = true;
+      crateGone(c, r);
+      emit('c', (c + 0.5) * TILE, (r + 0.5) * TILE);
+      emit('p', x, y);
     }
 
     function rocketTrail(b, dt) {
@@ -1522,6 +1675,8 @@
         if (b.dead) continue;
         for (const t of tanks) {
           if (!t.alive || (t === b.owner && b.age < 0.12)) continue;
+          // a buddy turret's shells never hurt the player who placed it (or the turret itself)
+          if (b.owner && b.owner.buddyOf && (t.id === b.owner.buddyOf || t === b.owner)) continue;
           if ((b.x - t.x) ** 2 + (b.y - t.y) ** 2 < (TANK_R + b.r) ** 2) {
             killBullet(b, false);
             killTank(t);
@@ -1535,7 +1690,15 @@
         for (let j = i + 1; j < bullets.length; j++) {
           const b = bullets[j];
           if (b.dead) continue;
+          if (a.owner === b.owner && a.age < 0.3 && b.age < 0.3) continue;   // a fresh triple shot
           if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 < (a.r + b.r + 1) ** 2) {
+            // a drill shell grinds through other shells
+            const ad = a.kind === SHELL.drill, bd = b.kind === SHELL.drill;
+            if (ad !== bd) {
+              killBullet(ad ? b : a);
+              if (ad) continue;
+              break;
+            }
             killBullet(a);
             killBullet(b);
             break;
@@ -1552,6 +1715,87 @@
         }
       }
       bullets = bullets.filter(b => !b.dead);
+    }
+
+    // ---------------- power-ups ----------------
+    // The free tile closest to the middle that no tank or mine is sitting on.
+    function itemSpot() {
+      const cx = COLS / 2, cy = ROWS / 2, spots = [];
+      for (let r = 1; r < ROWS - 1; r++) for (let c = 1; c < COLS - 1; c++) {
+        if (grid[r * COLS + c] !== EMPTY) continue;
+        const x = (c + 0.5) * TILE, y = (r + 0.5) * TILE;
+        if (tanks.some(t => t.alive && hypot(t.x - x, t.y - y) < 70)) continue;
+        if (mines.some(m => hypot(m.x - x, m.y - y) < 50)) continue;
+        spots.push({ x, y, d: hypot(c + 0.5 - cx, r + 0.5 - cy) });
+      }
+      spots.sort((p, q) => p.d - q.d);
+      return spots.length ? spots[Math.floor(Math.random() * Math.min(3, spots.length))] : null;
+    }
+
+    function spawnItem(key) {
+      const spot = itemSpot();
+      if (!spot) return false;
+      item = { key: key || POWERUP_KEYS[Math.floor(Math.random() * POWERUP_KEYS.length)], x: spot.x, y: spot.y, age: 0 };
+      return true;
+    }
+
+    function givePowerup(t, key) {
+      const pu = POWERUPS[key];
+      if (WEAPONS.includes(key)) { t.weapon = key; t.shots = pu.shots; }
+      else if (key === 'shield') t.shield = true;
+      else if (key === 'turbo') t.turboT = pu.time;
+      else if (key === 'ammo') t.ammoT = pu.time;
+      else if (key === 'buddy') spawnBuddy(t);
+      emit('u', t.x, t.y, POWERUP_KEYS.indexOf(key));
+    }
+
+    // A friendly turret next to its owner: it can't move, but aims and fires at the owner's foes.
+    function spawnBuddy(owner) {
+      for (const o of tanks) if (o.alive && o.buddyOf === owner.id) { o.alive = false; emit('p', o.x, o.y); }
+      // It stands on the line from its owner to the nearest foe, as a shield.
+      const corners = [[0, 0], [-14, -14], [14, -14], [-14, 14], [14, 14]];
+      const foe0 = tanks.filter(o => o.alive && o.team !== owner.team)
+        .sort((p, q) => hypot(p.x - owner.x, p.y - owner.y) - hypot(q.x - owner.x, q.y - owner.y))[0];
+      const base = foe0 ? Math.atan2(foe0.y - owner.y, foe0.x - owner.x) : owner.turret;
+      let spot = null;
+      search: for (const off of [0, 0.15, -0.15, 0.3, -0.3, 0.5, -0.5, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.2, -2.2, Math.PI]) {
+        for (const dist of [40, 54, 68]) {
+          const a = base + off, x = owner.x + Math.cos(a) * dist, y = owner.y + Math.sin(a) * dist;
+          if (!corners.every(([dx, dy]) => tileAtPx(x + dx, y + dy) === EMPTY)) continue;
+          if (!clearLine(owner.x, owner.y, x, y)) continue;
+          if (tanks.some(o => o.alive && hypot(o.x - x, o.y - y) < TANK_R * 2 + 2)) continue;
+          spot = [x, y];
+          break search;
+        }
+      }
+      if (!spot) return null;
+      const b = makeTank(owner.team === 2 ? 'buddy2' : 'buddy', spot[0], spot[1], owner.team);
+      b.buddyOf = owner.id;
+      b.aiDriven = true;
+      b.cool = 0.6;
+      const foe = nearestFoe(b);
+      b.turret = foe ? Math.atan2(foe.y - b.y, foe.x - b.x) : owner.turret;
+      b.body = owner.body;
+      tanks.push(b);
+      emit('p', b.x, b.y);
+      return b;
+    }
+
+    function updateItem(dt) {
+      if (demo || state !== 'play' || mode === 'playground') return;
+      if (!item) {
+        itemT -= dt;
+        if (itemT <= 0 && !spawnItem()) itemT = 1;
+        return;
+      }
+      item.age += dt;
+      for (const p of humans()) {
+        if (!p.alive || hypot(p.x - item.x, p.y - item.y) > TANK_R + 16) continue;
+        givePowerup(p, item.key);
+        item = null;
+        itemT = testMode ? 3 : ITEM_NEXT;
+        return;
+      }
     }
 
     // ---------------- AI ----------------
@@ -1692,6 +1936,11 @@
       if (ai.aimT <= 0) {
         ai.aimT = rand(0.18, 0.32);
         ai.aim = foe ? findShot(t, foe) : null;
+        if (t.buddyOf && ai.aim === null) {
+          // a buddy turret looks for any foe it can hit, nearest first
+          const foes = tanks.filter(o => o.alive && o.team !== t.team).sort((p, q) => hypot(p.x - t.x, p.y - t.y) - hypot(q.x - t.x, q.y - t.y));
+          for (const o of foes.slice(1)) { const a = findShot(t, o); if (a !== null) { ai.aim = a; break; } }
+        }
         if (ai.aim === null && foe) ai.idleAim = Math.atan2(foe.y - t.y, foe.x - t.x) + rand(-0.9, 0.9);
       }
       const want = ai.aim !== null ? ai.aim : ai.idleAim;
@@ -1846,6 +2095,9 @@
         if (!t.alive) continue;
         t.cool -= dt;
         t.reveal -= dt;
+        if (t.turboT > 0) t.turboT = Math.max(0, t.turboT - dt);
+        if (t.ammoT > 0) t.ammoT = Math.max(0, t.ammoT - dt);
+        if (t.shieldT > 0) t.shieldT -= dt;
         if (t.def.cloak) t.cloak = clamp(t.cloak + (t.reveal > 0 ? -dt * 6 : dt * 0.8), 0, 1);
         if (t.pid !== undefined && !demo) {
           if (state === 'play') updatePlayerTank(t, inputs[t.pid], dt); else drive(t, 0, 0, dt);
@@ -2013,6 +2265,11 @@
         t.bulletsOut = e[9];
         t.minesOut = e[10];
         t.pid = e[11] < 0 ? undefined : e[11];
+        t.weapon = e[12] >= 0 ? POWERUP_KEYS[e[12]] : null;
+        t.shots = e[13] || 0;
+        t.shield = !!e[14];
+        t.turboT = e[15] || 0;
+        t.ammoT = e[16] || 0;
         seen.add(e[0]);
       }
       for (const id of [...guestTanks.keys()]) if (!seen.has(id)) guestTanks.delete(id);
@@ -2105,6 +2362,7 @@
       drawMines();
       if (wallsDirty) renderWalls();
       ctx.drawImage(walls.c, 0, 0, W, H);
+      drawItem();
       for (const t of tanks) if (t.alive) drawTankInstance(t);
       drawBullets();
       drawParticles();
@@ -2117,7 +2375,21 @@
     function drawTankInstance(t) {
       let alpha = 1;
       if (t.def.cloak) alpha = 1 - t.cloak * (demo ? 0.85 : 0.97);
+      if (t.turboT > 0) drawExhaust(t);
       drawTank(ctx, t.x, t.y, t.body, t.turret, t.def, alpha, t.tread);
+      if (t.shield) {
+        ctx.save();
+        ctx.globalAlpha = 0.5 + Math.sin(time * 5) * 0.15;
+        ctx.strokeStyle = POWERUPS.shield.color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, 23, 0, TAU);
+        ctx.stroke();
+        ctx.globalAlpha = 0.12;
+        ctx.fillStyle = POWERUPS.shield.color;
+        ctx.fill();
+        ctx.restore();
+      }
       if (t.def.cloak && t.cloak > 0.9) {
         ctx.save();
         ctx.globalAlpha = 0.06 + Math.sin(time * 6 + t.x) * 0.03;
@@ -2130,6 +2402,230 @@
       if (t.pid !== undefined && mode !== 'solo' && !demo) {
         text(`P${t.pid + 1}`, t.x, t.y - 27, 11, 'center', t.def.color, 800);
       }
+    }
+
+    // Two flickering jets behind the tank, pointing away from where it is heading.
+    function drawExhaust(t) {
+      const mx = t.x - (t.exX ?? t.x), my = t.y - (t.exY ?? t.y);
+      t.exX = t.x;
+      t.exY = t.y;
+      const moving = hypot(mx, my) > 0.2;
+      if (moving) t.exA = Math.atan2(my, mx);
+      const a = t.exA ?? t.body;
+      const len = (moving ? 11 : 4) + Math.random() * 6;
+      const cx = Math.cos(a), sy = Math.sin(a);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const side of [-1, 1]) {
+        const bx = t.x - cx * 15 - sy * 7 * side, by = t.y - sy * 15 + cx * 7 * side;
+        for (const [l, w, col] of [[len, 4.5, 'rgba(255,120,30,0.75)'], [len * 0.55, 2.2, 'rgba(255,240,170,0.9)']]) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(bx - sy * w, by + cx * w);
+          ctx.lineTo(bx - cx * l, by - sy * l);
+          ctx.lineTo(bx + sy * w, by - cx * w);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    // Item icons, drawn in a 20×20 box centred on the origin.
+    function cartridge(x, w, top, bottom) {
+      const h = w / 2;
+      ctx.beginPath();
+      ctx.moveTo(x - h, top + w * 1.3);
+      ctx.bezierCurveTo(x - h, top + w * 0.4, x - h * 0.4, top, x, top);
+      ctx.bezierCurveTo(x + h * 0.4, top, x + h, top + w * 0.4, x + h, top + w * 1.3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(x - h, top + w * 1.3 + 1.2, w, bottom - top - w * 1.3 - 1.2);
+    }
+    function drawIcon(key, color) {
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const dark = '#20110c';
+      switch (key) {
+        case 'rocket':
+          ctx.rotate(Math.PI / 4);
+          ctx.beginPath();
+          ctx.moveTo(0, -10);
+          ctx.quadraticCurveTo(4.5, -5, 3.6, 4);
+          ctx.lineTo(-3.6, 4);
+          ctx.quadraticCurveTo(-4.5, -5, 0, -10);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(-3.4, -0.5); ctx.lineTo(-7, 6); ctx.lineTo(-3.4, 4);
+          ctx.moveTo(3.4, -0.5); ctx.lineTo(7, 6); ctx.lineTo(3.4, 4);
+          ctx.fill();
+          ctx.fillStyle = '#ffd166';
+          ctx.beginPath();
+          ctx.moveTo(-2.2, 5); ctx.lineTo(0, 10.5); ctx.lineTo(2.2, 5);
+          ctx.fill();
+          ctx.fillStyle = dark;
+          ctx.beginPath();
+          ctx.arc(0, -3.5, 1.6, 0, TAU);
+          ctx.fill();
+          break;
+        case 'bounce':
+          // a shot ricocheting off a wall
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-10, 8.5); ctx.lineTo(10, 8.5);
+          ctx.stroke();
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(-8, -7); ctx.lineTo(0, 5.5); ctx.lineTo(6.5, -4.5);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(9, -9); ctx.lineTo(2.6, -6.4); ctx.lineTo(8.2, -2.6);
+          ctx.closePath();
+          ctx.fill();
+          break;
+        case 'triple':
+          cartridge(-4.5, 7, -10, 10);
+          ctx.fillStyle = dark;
+          ctx.fillRect(-8, 0.4, 7, 1.2);
+          ctx.fillStyle = color;
+          ctx.font = '800 15px Montserrat, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('3', 5.5, 1.5);
+          break;
+        case 'homing':
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(0, 0, 8, 0, TAU); ctx.stroke();
+          ctx.beginPath(); ctx.arc(0, 0, 4.2, 0, TAU); ctx.stroke();
+          ctx.beginPath(); ctx.arc(0, 0, 1.5, 0, TAU); ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(0, -11); ctx.lineTo(0, -5.5); ctx.moveTo(0, 11); ctx.lineTo(0, 5.5);
+          ctx.moveTo(-11, 0); ctx.lineTo(-5.5, 0); ctx.moveTo(11, 0); ctx.lineTo(5.5, 0);
+          ctx.stroke();
+          break;
+        case 'drill':
+          ctx.rotate(-Math.PI / 4);
+          ctx.translate(0, -0.5);
+          ctx.fillRect(-3.2, -9, 6.4, 4);
+          ctx.beginPath();
+          ctx.moveTo(-5.5, -4); ctx.lineTo(5.5, -4); ctx.lineTo(0, 10);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = dark;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(-4.6, -1); ctx.lineTo(3.8, -3);
+          ctx.moveTo(-3.3, 3); ctx.lineTo(2.7, 1.2);
+          ctx.moveTo(-2, 6.8); ctx.lineTo(1.5, 5.4);
+          ctx.stroke();
+          break;
+        case 'ammo':
+          for (const x of [-6.5, 0, 6.5]) cartridge(x, 4.6, -9.5, 9.5);
+          break;
+        case 'shield':
+          ctx.beginPath();
+          ctx.moveTo(0, -10);
+          ctx.lineTo(8.5, -6.5);
+          ctx.lineTo(8.5, 0);
+          ctx.quadraticCurveTo(7.5, 7, 0, 10.5);
+          ctx.quadraticCurveTo(-7.5, 7, -8.5, 0);
+          ctx.lineTo(-8.5, -6.5);
+          ctx.closePath();
+          ctx.fill();
+          // shaded right half, like a heraldic shield
+          ctx.fillStyle = 'rgba(0,0,0,0.28)';
+          ctx.beginPath();
+          ctx.moveTo(0, -10);
+          ctx.lineTo(8.5, -6.5);
+          ctx.lineTo(8.5, 0);
+          ctx.quadraticCurveTo(7.5, 7, 0, 10.5);
+          ctx.closePath();
+          ctx.fill();
+          break;
+        case 'buddy':
+          // a little turret: base, dome and barrel
+          roundRect(ctx, -9, -1, 18, 10, 3);
+          ctx.fill();
+          ctx.fillRect(-1.8, -11, 3.6, 9);
+          ctx.beginPath();
+          ctx.arc(0, -1, 5, 0, TAU);
+          ctx.fill();
+          ctx.fillStyle = dark;
+          ctx.beginPath();
+          ctx.arc(0, -1, 2.2, 0, TAU);
+          ctx.fill();
+          break;
+        case 'turbo':
+          ctx.beginPath();
+          ctx.moveTo(2.5, -10.5); ctx.lineTo(-6.5, 1.5); ctx.lineTo(-0.5, 1.5);
+          ctx.lineTo(-2.5, 10.5); ctx.lineTo(6.5, -2); ctx.lineTo(0.5, -2);
+          ctx.closePath();
+          ctx.fill();
+          break;
+      }
+    }
+
+    function drawPowerupBadge(key, x, y, r, bob) {
+      const pu = POWERUPS[key];
+      ctx.save();
+      ctx.translate(x, y + bob);
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.9);
+      g.addColorStop(0, pu.color);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.9, 0, TAU);
+      ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#20110c';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = pu.color;
+      ctx.lineWidth = r < 10 ? 1.5 : 2.5;
+      ctx.stroke();
+      ctx.scale(r * 0.066, r * 0.066);
+      drawIcon(key, pu.color);
+      ctx.restore();
+    }
+
+    function drawItem() {
+      if (item) drawItemAt(item, 1);
+      for (const pad of pads) {
+        if (mode !== 'playground') break;
+        if (pad.on) drawItemAt(pad, 1);
+        else {
+          // empty pedestal with a refill ring
+          ctx.save();
+          ctx.strokeStyle = POWERUPS[pad.key].color;
+          ctx.globalAlpha = 0.35;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(pad.x, pad.y, 13, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - pad.t / PG_ITEM_BACK));
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    function drawItemAt(it) {
+      const pop = Math.min(1, it.age * 4);
+      ctx.save();
+      ctx.strokeStyle = POWERUPS[it.key].color;
+      ctx.globalAlpha = 0.35 * pop;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 6]);
+      ctx.lineDashOffset = -time * 20;
+      ctx.beginPath();
+      ctx.arc(it.x, it.y, 22, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+      drawPowerupBadge(it.key, it.x, it.y, 14 * pop, Math.sin(time * 3 + it.x * 0.05) * 2.5);
     }
 
     function drawLava() {
@@ -2214,9 +2710,23 @@
         ctx.save();
         ctx.translate(b.x, b.y);
         ctx.rotate(Math.atan2(b.vy, b.vx));
-        if (b.rocket) {
+        if (b.kind === SHELL.drill) {
+          ctx.fillStyle = 'rgba(0,0,0,0.25)';
+          ctx.beginPath();
+          ctx.ellipse(2, 3, 7, 4, 0, 0, TAU);
+          ctx.fill();
+          ctx.fillStyle = '#5c4033';
+          ctx.beginPath();
+          ctx.ellipse(-1, 0, 6, 4, 0, 0, TAU);
+          ctx.fill();
+          ctx.fillStyle = POWERUPS.drill.color;
+          ctx.beginPath();
+          ctx.moveTo(3, -4); ctx.lineTo(10, 0); ctx.lineTo(3, 4);
+          ctx.closePath();
+          ctx.fill();
+        } else if (b.rocket) {
           ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = 'rgba(255,140,40,0.35)';
+          ctx.fillStyle = b.kind === SHELL.bounce ? 'rgba(138,201,38,0.45)' : b.kind === SHELL.homing ? 'rgba(239,35,60,0.45)' : 'rgba(255,140,40,0.35)';
           ctx.beginPath();
           ctx.arc(0, 0, 10, 0, TAU);
           ctx.fill();
@@ -2278,6 +2788,12 @@
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.size, 0, TAU);
           ctx.fill();
+        } else if (p.kind === 'label') {
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = Math.min(1, 2.5 * (1 - k));
+          text(p.text, p.x, p.y, p.size, 'center', p.color, 800);
+          ctx.globalAlpha = 1;
+          ctx.globalCompositeOperation = 'lighter';
         } else if (p.kind === 'ring') {
           ctx.strokeStyle = `rgba(255, 200, 120, ${0.7 * (1 - k)})`;
           ctx.lineWidth = 3 * (1 - k) + 1;
@@ -2375,13 +2891,13 @@
         const multi = humans().length > 1;
         text(multi ? `P${p.pid + 1}` : 'SHELLS', ax, H - 20, 12, 'left', multi ? p.def.color : '#ffd9b0', 800);
         const bx = ax + (multi ? 30 : 64);
-        const free = p.def.bullets - p.bulletsOut;
-        for (let i = 0; i < p.def.bullets; i++) {
-          ctx.fillStyle = i < free ? '#dbe8ff' : 'rgba(255,255,255,0.15)';
+        const cap = maxShells(p), free = cap - p.bulletsOut;
+        for (let i = 0; i < cap; i++) {
+          ctx.fillStyle = i < free ? (i >= p.def.bullets ? POWERUPS.ammo.color : '#dbe8ff') : 'rgba(255,255,255,0.15)';
           roundRect(ctx, bx + i * 14, H - 26, 8, 13, 3);
           ctx.fill();
         }
-        const mx0 = bx + p.def.bullets * 14 + 14;
+        const mx0 = bx + cap * 14 + 14;
         const freeM = p.def.mines - p.minesOut;
         for (let i = 0; i < p.def.mines; i++) {
           ctx.beginPath();
@@ -2389,11 +2905,34 @@
           ctx.fillStyle = i < freeM ? '#ff3b30' : 'rgba(255,255,255,0.15)';
           ctx.fill();
         }
+        // active power-ups above the ammo bar
+        const act = [];
+        if (p.weapon) act.push([p.weapon, `${POWERUPS[p.weapon].name} ×${p.shots}`]);
+        if (p.shield) act.push(['shield', 'SHIELD']);
+        if (p.turboT > 0) act.push(['turbo', `TURBO ${Math.ceil(p.turboT)}s`]);
+        if (p.ammoT > 0) act.push(['ammo', `AMMO ${Math.ceil(p.ammoT)}s`]);
+        act.forEach(([key, label], i) => {
+          const y = H - 46 - i * 20;
+          drawPowerupBadge(key, ax + 8, y, 8, 0);
+          text(label, ax + 22, y, 11, 'left', POWERUPS[key].color, 800);
+        });
         ax += 230;
       }
+      if (mode === 'playground') text('1–9 power-ups · R refill items · 0 clear', W / 2, H - 20, 11, 'center', '#ffd166', 800);
+      else if (testMode) text('TEST MODE · 1–9 power-ups · R spawn item · 0 clear', W / 2, H - 20, 11, 'center', '#ffd166', 800);
       const net = role === 'host' ? 'ONLINE · HOST   ·   ' : role === 'guest' ? 'ONLINE · GUEST   ·   ' : '';
-      const hint = touchMode ? net.replace(/ {3}· {3}$/, '') : `${net}P / ESC pause   ·   M sound ${Sfx.muted ? 'off' : 'on'}`;
-      if (hint) text(hint, W - 18, H - 20, 11, 'right', 'rgba(255,230,210,0.75)', 600);
+      const hint = touchMode ? net.replace(/ {3}· {3}$/, '') : `${net}P / ESC pause`;
+      if (hint) text(hint, W - (touchMode ? 18 : 58), H - 20, 11, 'right', 'rgba(255,230,210,0.75)', 600);
+    }
+
+    // Enemy types destroyed in this mission, with counts.
+    function destroyedList() {
+      const list = role === 'guest'
+        ? tanks.filter(t => t.team === 1).map(t => t.type)
+        : spawns.filter(sp => sp.pid === undefined).map(sp => sp.type);
+      const counts = {};
+      for (const k of list) counts[k] = (counts[k] || 0) + 1;
+      return ENEMY_KEYS.filter(k => counts[k]).map(k => [k, counts[k]]);
     }
 
     function drawBanner() {
@@ -2559,7 +3098,9 @@
           return `<h2>PAUSED</h2><div class="vt-btns">${btn('resume', 'Resume')}${btn('quit', guest ? 'Leave game' : host ? 'Back to lobby' : 'Quit to menu')}${touchMode ? fsButton() : ''}</div>`;
         case 'over': {
           let submit = '';
-          if (!guest && score > 0) {
+          if (testMode) {
+            submit = '<p class="vt-small">Test mode: this run is not saved to the leaderboard.</p>';
+          } else if (!guest && score > 0) {
             if (ui.submitted) submit = boardHtml();
             else submit = `<div class="vt-submit"><input data-field="name" maxlength="16" placeholder="Your name" value="${esc(ui.name)}">${btn('submit', ui.submitting ? 'Saving…' : 'Submit score')}</div>`;
           }
@@ -2988,6 +3529,21 @@
       get mission() { return mission; },
       get score() { return score; },
       get tanks() { return tanks; },
+      get item() { return item; },
+      get pads() { return pads; },
+      get sfx() { return Sfx; },
+      get net() { return Net; },
+      get netClock() { return { clockOff, lastSnapQ, INTERP_MS }; },
+      guestTick(dt) { if (role === 'guest') guestUpdate(dt); },
+      buddyTest(pid = 0) { return players[pid] && spawnBuddy(players[pid]); },
+      get mode() { return mode; },
+      tile(x, y) { return ['empty', 'wall', 'crate', 'lava'][tileAtPx(x, y)]; },
+      get bullets() { return bullets; },
+      get mines() { return mines; },
+      get ghostMines() { return ghostMines; },
+      get role() { return role; },
+      give(key, pid = 0) { if (players[pid]) givePowerup(players[pid], key); },
+      spawnItem(key) { return spawnItem(key); },
       warp(n) { lives = 3; loadMission(n); setState('intro'); },
       start(m) { if (m === 'versus') startVersus(); else startCampaign(m || 'solo', 1); },
       simulate(seconds) {
