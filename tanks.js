@@ -882,6 +882,7 @@
     conn: null,
     onData: null,
     onStatus: null,
+    stats: null,          // set to [] in tests to record traffic: [dir, Date.now(), bytes, type]
     _loading: null,
     load() {
       if (window.Peer) return Promise.resolve();
@@ -907,7 +908,10 @@
     // that never open are dropped quietly so they can't take the room down.
     attach(c) {
       this.conn = c;
-      c.on('data', d => { if (this.conn === c && this.onData) this.onData(d); });
+      c.on('data', d => {
+        if (this.stats) this.stats.push(['in', Date.now(), JSON.stringify(d).length, d.t]);
+        if (this.conn === c && this.onData) this.onData(d);
+      });
       c.on('close', () => { if (this.conn === c) { this.conn = null; this.status('closed'); } });
       c.on('error', () => { /* close follows */ });
     },
@@ -966,7 +970,9 @@
         '(common on mobile data and some company or school networks). Try another network, for example both on home Wi-Fi.';
       peer.on('open', () => {
         if (this.peer !== peer) return;
-        const c = peer.connect(PEER_PREFIX + code, { reliable: true, serialization: 'json' });
+        // "reliable: false" in PeerJS only means unordered: messages still arrive, but a lost
+        // packet no longer holds up everything behind it. Sequence numbers sort out the order.
+        const c = peer.connect(PEER_PREFIX + code, { reliable: false, serialization: 'json' });
         timer = setTimeout(() => { if (!c.open) fail(blocked); }, JOIN_TIMEOUT * 1000);
         c.on('iceStateChanged', s => { if (s === 'failed' && !c.open) fail(blocked); });
         c.on('open', () => {
@@ -986,6 +992,7 @@
       });
     },
     send(d) {
+      if (this.stats) this.stats.push(['out', Date.now(), JSON.stringify(d).length, d.t]);
       if (this.conn && this.conn.open) this.conn.send(d);
     },
     close() {
@@ -1277,8 +1284,10 @@
         case 'w': wreckFx(ev[1], ev[2], ev[3], ev[4]); break;
         case 'c': crateFx(ev[1], ev[2]); break;
         case 'b': Sfx.bounce(); break;
-        case 'n': Sfx.mine(); break;
-        case 'j': Sfx.jingle(!!ev[1]); break;
+        case 'n': if (!(role === 'guest' && ev[1] === 1)) Sfx.mine(); break;
+        case 'j': if (!(ev[1] && mode !== 'versus' && Sfx.tracks.finish)) Sfx.jingle(!!ev[1]); break;   // the recorded fanfare replaces the synth one
+        case 'u': pickupFx(ev[1], ev[2], POWERUP_KEYS[ev[3]]); break;
+        case 's': shieldFx(ev[1], ev[2]); break;
       }
     }
 
@@ -1448,7 +1457,7 @@
       if (mines.some(m => hypot(m.x - t.x, m.y - t.y) < 30)) return false;
       mines.push({ x: t.x, y: t.y, owner: t, team: t.team, timer: MINE_FUSE, age: 0, dead: false });
       t.minesOut++;
-      emit('n');
+      emit('n', t.pid === undefined ? -1 : t.pid);
       return true;
     }
 
@@ -2023,12 +2032,27 @@
     }
 
     function pressFire(pid) {
-      if (role === 'guest') inputs[1].fireN++;
+      if (role === 'guest') { inputs[1].fireN++; sendInputNow(); }
       else inputs[pid].fire = true;
     }
     function pressMine(pid) {
-      if (role === 'guest') inputs[1].mineN++;
-      else inputs[pid].mine = true;
+      if (role === 'guest') {
+        inputs[1].mineN++;
+        sendInputNow();
+        predictMine();
+      } else inputs[pid].mine = true;
+    }
+    function sendInputNow() {
+      sendInput();
+      inputSendT = SNAP_RATE;
+    }
+    // Guest-side preview of a mine, using the same rules the host will apply.
+    function predictMine() {
+      const me = players[1];
+      if (!me || !me.alive || me.minesOut + ghostMines.length >= me.def.mines) return;
+      if ([...mines, ...ghostMines].some(m => hypot(m.x - me.x, m.y - me.y) < 30)) return;
+      ghostMines.push({ x: me.x, y: me.y, timer: MINE_FUSE, age: 0, owner: me });
+      Sfx.mine();
     }
 
     // ---------------- game flow ----------------
@@ -2189,29 +2213,35 @@
 
     function snapshot() {
       const s = {
-        t: 's', lv: levelId, m: mission, mode, st: state, stT: r3(stateT), l: lives, sc: score,
+        t: 's', q: ++snapSeq, ht: Math.round(performance.now()), lv: levelId, m: mission, mode, st: state, stT: r3(stateT), l: lives, sc: score,
         g2: lastGain, vs: [vs.round, vs.wins[0], vs.wins[1], vs.roundWinner],
         k: tanks.map(t => [t.id, TYPE_INDEX[t.type], t.team, r1(t.x), r1(t.y), r3(t.body), r3(t.turret), t.alive ? 1 : 0,
-          r3(t.cloak), t.bulletsOut, t.minesOut, t.pid === undefined ? -1 : t.pid]),
-        b: bullets.map(b => [r1(b.x), r1(b.y), r1(b.vx), r1(b.vy), b.rocket ? 1 : 0, b.team]),
+          r3(t.cloak), t.bulletsOut, t.minesOut, t.pid === undefined ? -1 : t.pid,
+          t.weapon ? POWERUP_KEYS.indexOf(t.weapon) : -1, t.shots, t.shield ? 1 : 0, r1(t.turboT), r1(t.ammoT)]),
+        b: bullets.map(b => [r1(b.x), r1(b.y), r1(b.vx), r1(b.vy), b.rocket ? 1 : 0, b.team, b.kind || 0, r3(b.age - (b.bounceAge || 0))]),
+        it: item ? [POWERUP_KEYS.indexOf(item.key), r1(item.x), r1(item.y)] : null,
         mi: mines.map(m => [r1(m.x), r1(m.y), r3(m.timer), TYPE_INDEX[m.owner.type]]),
         ev: netEvents,
       };
-      if (gridVer !== sentGridVer) { s.g = Array.from(grid).join(''); sentGridVer = gridVer; }
+      if (gridVer !== sentGridVer) { s.g = Array.from(grid).join(''); s.gv = gridVer; sentGridVer = gridVer; }
       if (state === 'over' || state === 'win' || state === 'vsover') { s.kl = stats.kills; s.fin = ui.finished ? 1 : 0; }
       netEvents = [];
       return s;
     }
 
     function onRemoteInput(d) {
+      if (d.q !== undefined) {
+        if (d.q <= lastInputQ) return;          // arrived after a newer one
+        lastInputQ = d.q;
+      }
       const i = inputs[1];
       i.up = !!d.u; i.down = !!d.d; i.left = !!d.l; i.right = !!d.r;
       i.mx = d.mx; i.my = d.my;
       i.aimMode = d.am ? 'mouse' : 'angle';
       i.padX = d.px || 0; i.padY = d.py || 0;
       i.padAim = d.pa === null || d.pa === undefined ? null : d.pa;
-      if (d.f > i.remoteF) i.fire = true;
-      if (d.m > i.remoteM) i.mine = true;
+      if (d.f > i.remoteF) { i.fire = true; netUrgent = true; }
+      if (d.m > i.remoteM) { i.mine = true; netUrgent = true; }
       i.remoteF = d.f;
       i.remoteM = d.m;
     }
@@ -2220,19 +2250,40 @@
     function sendInput() {
       const i = inputs[1];
       Net.send({
-        t: 'i', u: i.up ? 1 : 0, d: i.down ? 1 : 0, l: i.left ? 1 : 0, r: i.right ? 1 : 0,
+        t: 'i', q: ++inputSeq, u: i.up ? 1 : 0, d: i.down ? 1 : 0, l: i.left ? 1 : 0, r: i.right ? 1 : 0,
         mx: r1(i.mx), my: r1(i.my), am: i.aimMode === 'mouse' ? 1 : 0,
         px: r3(i.padX), py: r3(i.padY), pa: i.padAim === null ? null : r3(i.padAim), f: i.fireN, m: i.mineN,
       });
     }
 
+    function applyGrid(s) {
+      for (let i = 0; i < grid.length; i++) grid[i] = s.g.charCodeAt(i) - 48;
+      guestGridVer = s.gv ?? guestGridVer;
+      wallsDirty = true;
+    }
+
     function applySnapshot(s) {
+      if (s.q !== undefined) {
+        if (s.q <= lastSnapQ) {
+          // overtaken by a newer snapshot: keep only its effects and a newer map
+          if (s.g && (s.gv ?? 0) > guestGridVer) applyGrid(s);
+          for (const ev of s.ev) playEvent(ev);
+          return;
+        }
+        lastSnapQ = s.q;
+      }
+      // host clock -> local clock: the smallest delay seen, drifting up slowly if the link gets slower
+      if (s.ht !== undefined) {
+        const off = performance.now() - s.ht;
+        clockOff = clockOff === null || off < clockOff ? off : clockOff + (off - clockOff) * 0.01;
+      }
       if (s.lv !== levelId) {
         levelId = s.lv;
         renderGround(s.mode === 'versus' ? 100 + s.vs[0] : s.m);
         decals.x.clearRect(0, 0, W, H);
         tracks = [];
         particles = [];
+        ghostMines = [];
         guestTanks.clear();
       }
       mode = s.mode;
@@ -2241,12 +2292,15 @@
       score = s.sc;
       lastGain = s.g2;
       vs.round = s.vs[0]; vs.wins = [s.vs[1], s.vs[2]]; vs.roundWinner = s.vs[3];
-      if (s.g) {
-        for (let i = 0; i < grid.length; i++) grid[i] = s.g.charCodeAt(i) - 48;
-        wallsDirty = true;
-      }
+      if (s.g && (s.gv === undefined || s.gv > guestGridVer)) applyGrid(s);
       if (s.kl) { stats.kills = s.kl; ui.finished = !!s.fin; }
-      if (s.st !== state) { state = s.st; stateT = s.stT; updateOverlay(); } else stateT = s.stT;
+      if (s.st !== state) {
+        const prev = state;
+        state = s.st;
+        stateT = s.stT;
+        stateAudio(state, prev);
+        updateOverlay();
+      } else stateT = s.stT;
 
       const seen = new Set();
       for (const e of s.k) {
@@ -2258,8 +2312,11 @@
           t.turret = e[6];
           guestTanks.set(e[0], t);
         }
-        t.from = { x: t.x, y: t.y, b: t.body, t: t.turret };
-        t.to = { x: e[3], y: e[4], b: e[5], t: e[6] };
+        // position history in host time; guestUpdate draws the tank a little in the past
+        const ht = s.ht ?? performance.now();
+        if (!t.hist) t.hist = [];
+        t.hist.push([ht, e[3], e[4], e[5], e[6]]);
+        if (t.hist.length > 10) t.hist.shift();
         t.alive = !!e[7];
         t.cloak = e[8];
         t.bulletsOut = e[9];
@@ -2276,8 +2333,13 @@
       tanks = [...guestTanks.values()];
       players = [];
       for (const t of tanks) if (t.pid !== undefined) players[t.pid] = t;
-      bullets = s.b.map(b => ({ x: b[0], y: b[1], vx: b[2], vy: b[3], rocket: !!b[4], team: b[5], r: b[4] ? 5 : 4 }));
+      const bht = s.ht ?? performance.now();
+      bullets = s.b.map(b => ({ x: b[0], y: b[1], x0: b[0], y0: b[1], ht: bht, since: b[7] ?? 0, vx: b[2], vy: b[3], rocket: !!b[4], team: b[5], kind: b[6] || 0, r: b[4] ? 5 : 4 }));
+      if (s.it) {
+        if (!item || item.key !== POWERUP_KEYS[s.it[0]] || item.x !== s.it[1] || item.y !== s.it[2]) item = { key: POWERUP_KEYS[s.it[0]], x: s.it[1], y: s.it[2], age: 0 };
+      } else item = null;
       mines = s.mi.map(m => ({ x: m[0], y: m[1], timer: m[2], owner: { def: TYPES[TYPE_KEYS[m[3]]] } }));
+      ghostMines = ghostMines.filter(gm => gm.age < 0.6 && !mines.some(m => hypot(m.x - gm.x, m.y - gm.y) < 40));
       guestRecvT = performance.now();
       for (const ev of s.ev) playEvent(ev);
     }
@@ -2289,20 +2351,42 @@
       for (const tr of tracks) tr.age += dt;
       if (tracks.length && tracks[0].age > 9) tracks = tracks.filter(tr => tr.age < 9);
       updateParticles(dt);
-      const a = clamp((performance.now() - guestRecvT) / 1000 / SNAP_RATE, 0, 1);
+      // the moment (in host time) the guest is showing
+      const rt = performance.now() - (clockOff ?? 0) - INTERP_MS;
       for (const t of tanks) {
-        if (!t.to) continue;
+        const h = t.hist;
+        if (!h || !h.length) continue;
         const ox = t.x, oy = t.y;
-        t.x = t.from.x + (t.to.x - t.from.x) * a;
-        t.y = t.from.y + (t.to.y - t.from.y) * a;
-        t.body = t.from.b + angDiff(t.to.b, t.from.b) * a;
-        t.turret = t.from.t + angDiff(t.to.t, t.from.t) * a;
+        let p;
+        if (rt <= h[0][0] || h.length === 1) p = h[0];
+        else if (rt >= h[h.length - 1][0]) {
+          // a late snapshot: carry on along the last movement for a moment, then hold
+          const A = h[h.length - 2], B = h[h.length - 1], span = B[0] - A[0];
+          const k = span > 0 ? Math.min(rt - B[0], 80) / span : 0;
+          p = [rt, B[1] + (B[1] - A[1]) * k, B[2] + (B[2] - A[2]) * k, B[3] + angDiff(B[3], A[3]) * k, B[4] + angDiff(B[4], A[4]) * k];
+        } else {
+          let i = h.length - 2;
+          while (i > 0 && h[i][0] > rt) i--;
+          const A = h[i], B = h[i + 1], k = (rt - A[0]) / (B[0] - A[0] || 1);
+          p = [rt, A[1] + (B[1] - A[1]) * k, A[2] + (B[2] - A[2]) * k, A[3] + angDiff(B[3], A[3]) * k, A[4] + angDiff(B[4], A[4]) * k];
+        }
+        t.x = p[1];
+        t.y = p[2];
+        t.body = p[3];
+        t.turret = p[4];
         if (t.alive) addTrack(t, hypot(t.x - ox, t.y - oy));
       }
       const me = players[1];
       if (me && me.alive && inputs[1].aimMode === 'mouse') me.turret = Math.atan2(inputs[1].my - me.y, inputs[1].mx - me.x);
-      for (const b of bullets) { b.x += b.vx * dt; b.y += b.vy * dt; rocketTrail(b, dt); }
+      for (const b of bullets) {
+        const back = Math.max((rt - b.ht) / 1000, -b.since);
+        b.x = b.x0 + b.vx * back;
+        b.y = b.y0 + b.vy * back;
+        rocketTrail(b, dt);
+      }
       for (const m of mines) m.timer -= dt;
+      for (const gm of ghostMines) { gm.age += dt; gm.timer -= dt; }
+      if (item) item.age += dt;
     }
 
     // ---------------- online: session handling ----------------
@@ -2314,6 +2398,9 @@
       } else if (s === 'connected') {
         role = ui.view === 'host' ? 'host' : 'guest';
         sentGridVer = -1;
+        snapSeq = inputSeq = 0;
+        lastSnapQ = lastInputQ = guestGridVer = -1;
+        clockOff = null;
         netEvents = [];
         inputs[1].remoteF = inputs[1].remoteM = 0;
         inputs[1].fireN = inputs[1].mineN = 0;
@@ -2673,7 +2760,7 @@
     }
 
     function drawMines() {
-      for (const m of mines) {
+      for (const m of ghostMines.length ? [...mines, ...ghostMines] : mines) {
         ctx.save();
         ctx.translate(m.x, m.y);
         ctx.fillStyle = 'rgba(40,10,0,0.35)';
@@ -3374,9 +3461,16 @@
         const code = e.code;
         const two = local2P();
         const me = inputs[localPid()];
-        if (PRIMARY[code]) { me[PRIMARY[code]] = down; return; }
+        if (PRIMARY[code]) {
+          const was = me[PRIMARY[code]];
+          me[PRIMARY[code]] = down;
+          if (role === 'guest' && was !== down) sendInputNow();
+          return;
+        }
         if (ARROWS[code]) {
-          (two ? inputs[1] : me)[ARROWS[code]] = down;
+          const target = two ? inputs[1] : me, was = target[ARROWS[code]];
+          target[ARROWS[code]] = down;
+          if (role === 'guest' && was !== down) sendInputNow();
           if (engaged()) e.preventDefault();
           return;
         }
@@ -3502,7 +3596,8 @@
         if (steps === 8) acc = 0;
         if (role === 'host') {
           snapT -= dt;
-          if (snapT <= 0) { snapT = SNAP_RATE; Net.send(snapshot()); }
+          // answer a guest's shot or mine in this frame instead of at the next regular snapshot
+          if (snapT <= 0 || (netUrgent && steps > 0)) { snapT = SNAP_RATE; netUrgent = false; Net.send(snapshot()); }
         }
       }
       render();
