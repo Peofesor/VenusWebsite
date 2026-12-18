@@ -2758,6 +2758,7 @@
         netEvents = [];
         resetInputs();
         setState('lobby');
+        startTicker();
       } else if (s === 'joined') {
         lobby.slots[info] = true;
         lobby.ready[info] = false;
@@ -2800,6 +2801,7 @@
 
     function leaveOnline(notice) {
       Net.close();
+      stopTicker();
       role = 'local';
       myPid = 0;
       ui.code = '';
@@ -4212,12 +4214,17 @@
     }
 
     // ---------------- main loop ----------------
-    let last = performance.now(), acc = 0;
+    let last = performance.now(), acc = 0, ticker = null;
     function frame(now) {
       rafId = requestAnimationFrame(frame);
-      const dt = Math.min(0.05, (now - last) / 1000);
+      if (step(now)) render();
+    }
+
+    // One step of the game (and of the online traffic); false if nothing ran.
+    function step(now) {
+      const dt = Math.min(0.05, Math.max(0, now - last) / 1000);
       last = now;
-      if (!running || !visible) return;
+      if (!running || !visible) return false;
       if (!demo) pollPads();
       if (role === 'guest') {
         guestUpdate(dt);
@@ -4234,7 +4241,26 @@
           if (snapT <= 0 || (netUrgent && steps > 0)) { snapT = SNAP_RATE; netUrgent = false; Net.send(snapshot()); }
         }
       }
-      render();
+      return true;
+    }
+
+    // Browsers stop animation frames in background tabs. Online that would freeze the game for
+    // everyone, so a worker timer (which keeps running there) steps the game whenever frames stall.
+    function startTicker() {
+      if (ticker || demo || !window.Worker || !window.Blob) return;
+      try {
+        const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 16);'], { type: 'text/javascript' }));
+        ticker = new Worker(url);
+        URL.revokeObjectURL(url);
+        ticker.onmessage = () => {
+          const now = performance.now();
+          if (role !== 'local' && now - last > 100) step(now);
+        };
+      } catch (e) { ticker = null; }
+    }
+    function stopTicker() {
+      if (ticker) ticker.terminate();
+      ticker = null;
     }
 
     buildVolumeUI();
@@ -4253,7 +4279,7 @@
         running = false;
         cancelAnimationFrame(rafId);
         for (const [t, type, fn, o] of listeners) t.removeEventListener(type, fn, o);
-        if (!demo) { Net.close(); Sfx.musicOff(true); }
+        if (!demo) { Net.close(); stopTicker(); Sfx.musicOff(true); }
         if (volUI) volUI.remove();
         if (sizeObs) sizeObs.disconnect();
       },
