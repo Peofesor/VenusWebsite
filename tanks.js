@@ -616,9 +616,97 @@
   // ------------------------------------------------------------------
   // Sound effects (tiny WebAudio synth)
   // ------------------------------------------------------------------
+  // Loop window of tanks-music.mp3 in seconds: skips the MP3 encoder's lead-in so the loop is seamless.
+  const MUSIC_LOOP = [1105 / 44100, (1105 + 6992896) / 44100];
   const Sfx = {
     ctx: null,
     muted: false,
+    volume: 0.8,
+    out: null,
+    tracks: {},
+    loading: null,
+    musicSrc: null,
+    musicGain: null,
+    musicPos: 0,
+    musicWhen: 0,
+    musicWanted: false,
+    startupEnd: 0,
+    bus() {
+      if (!this.out) {
+        this.out = this.ctx.createGain();
+        this.out.connect(this.ctx.destination);
+        this.applyVolume();
+      }
+      return this.out;
+    },
+    applyVolume() {
+      if (!this.out) return;
+      const v = this.muted ? 0 : this.volume * this.volume;   // squared: feels more even on a slider
+      this.out.gain.setTargetAtTime(v, this.ctx.currentTime, 0.03);
+    },
+    loadTracks(base) {
+      if (this.loading || !this.ctx) return this.loading;
+      const files = { startup: 'tanks-startup.mp3', music: 'tanks-music.mp3', finish: 'tanks-level-finish.mp3' };
+      this.loading = Promise.all(Object.entries(files).map(([key, f]) =>
+        fetch(base + f)
+          .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
+          .then(b => new Promise((res, rej) => this.ctx.decodeAudioData(b, res, rej)))
+          .then(buf => {
+            this.tracks[key] = buf;
+            if (key === 'music' && this.musicWanted) this.musicOn();
+          })
+          .catch(() => { /* the game works without its music */ })));
+      return this.loading;
+    },
+    track(name, vol = 0.9) {
+      const buf = this.tracks[name];
+      if (!buf || !this.ctx) return;
+      const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+      src.buffer = buf;
+      g.gain.value = vol;
+      src.connect(g).connect(this.bus());
+      src.start();
+      if (name === 'startup') this.startupEnd = this.ctx.currentTime + buf.duration;
+    },
+    musicOn() {
+      this.musicWanted = true;
+      const buf = this.tracks.music;
+      if (!buf || !this.ctx || this.musicSrc) return;
+      const now = this.ctx.currentTime, when = Math.max(now, this.startupEnd - 0.2);
+      const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+      src.buffer = buf;
+      src.loop = true;
+      src.loopStart = MUSIC_LOOP[0];
+      src.loopEnd = MUSIC_LOOP[1] || buf.duration;
+      g.gain.setValueAtTime(0, now);
+      g.gain.setValueAtTime(0, when);
+      g.gain.linearRampToValueAtTime(MUSIC_VOL, when + 0.5);
+      src.connect(g).connect(this.bus());
+      const offset = Math.max(this.musicPos, MUSIC_LOOP[0]);
+      src.start(when, offset);
+      this.musicSrc = src;
+      this.musicGain = g;
+      this.musicWhen = when;
+      this.musicPos = offset;
+    },
+    musicOff(reset) {
+      this.musicWanted = false;
+      if (this.musicSrc) {
+        const now = this.ctx.currentTime, src = this.musicSrc;
+        if (now > this.musicWhen) {
+          // remember where we are (wrapped into the loop) so the track resumes there
+          let pos = this.musicPos + (now - this.musicWhen);
+          const ls = src.loopStart, le = src.loopEnd;
+          if (pos > le) pos = ls + (pos - ls) % (le - ls);
+          this.musicPos = pos;
+        }
+        this.musicGain.gain.cancelScheduledValues(now);
+        this.musicGain.gain.setTargetAtTime(0, now, 0.08);
+        src.stop(now + 0.4);
+        this.musicSrc = null;
+      }
+      if (reset) this.musicPos = 0;
+    },
     unlock() {
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
@@ -636,7 +724,7 @@
       if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
       g.gain.setValueAtTime(vol, t);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g).connect(this.ctx.destination);
+      o.connect(g).connect(this.bus());
       o.start(t);
       o.stop(t + dur + 0.02);
     },
@@ -651,7 +739,7 @@
       f.type = 'lowpass';
       f.frequency.value = freq;
       g.gain.value = vol;
-      s.connect(f).connect(g).connect(this.ctx.destination);
+      s.connect(f).connect(g).connect(this.bus());
       s.start(t);
     },
     shoot() { this.tone(520, 0.09, 'square', 0.05, 180); },
@@ -777,7 +865,7 @@
   // ------------------------------------------------------------------
   // Save data
   // ------------------------------------------------------------------
-  const DEFAULT_SAVE = { best: 0, checkpoint: 1, coopCheckpoint: 1, muted: false, name: '' };
+  const DEFAULT_SAVE = { best: 0, checkpoint: 1, coopCheckpoint: 1, muted: false, volume: 0.8, name: '' };
   function loadSave() {
     try {
       return Object.assign({}, DEFAULT_SAVE, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'));
@@ -1017,7 +1105,24 @@
     canvas.height = H * dpr;
 
     const save = demo ? Object.assign({}, DEFAULT_SAVE) : loadSave();
-    if (!demo) Sfx.muted = !!save.muted;
+    if (!demo) {
+      Sfx.muted = !!save.muted;
+      Sfx.volume = typeof save.volume === 'number' ? clamp(save.volume, 0, 1) : 0.8;
+    }
+    const AUDIO_BASE = opts.audioBase ?? 'audio/';
+    function unlockAudio() {
+      Sfx.unlock();
+      if (!demo) Sfx.loadTracks(AUDIO_BASE);
+    }
+    // startup jingle on every level start, music while playing, fanfare on mission clear
+    function stateAudio(s, prev) {
+      if (demo) return;
+      if (s === 'play') { Sfx.musicOn(); return; }
+      Sfx.musicOff(['menu', 'lobby', 'over', 'win', 'vsover'].includes(s));
+      if (prev === 'paused' || s === prev) return;
+      if (s === 'intro') Sfx.track('startup');
+      else if (s === 'clear') Sfx.track('finish');
+    }
 
     let grid = new Uint8Array(COLS * ROWS);
     let tanks = [], bullets = [], mines = [], particles = [], tracks = [];
@@ -2059,8 +2164,10 @@
 
     // ---------------- game flow ----------------
     function setState(s) {
+      const prev = state;
       state = s;
       stateT = 0;
+      stateAudio(s, prev);
       if (s === 'over') { ui.submitted = false; ui.submitting = false; ui.error = ''; }
       if (!demo) updateOverlay();
     }
@@ -2084,7 +2191,7 @@
     }
 
     function startVersus() {
-      Sfx.unlock();
+      unlockAudio();
       mode = 'versus';
       vs = { round: 1, wins: [0, 0], roundWinner: -1, order: Math.floor(Math.random() * VS_MAPS.length), endT: 0 };
       stats = { kills: {}, from: 1, runTime: 0 };
@@ -2283,6 +2390,7 @@
     function persist() {
       if (demo) return;
       save.muted = Sfx.muted;
+      save.volume = Sfx.volume;
       save.name = ui.name;
       writeSave(save);
     }
@@ -3349,7 +3457,7 @@
       const btnDown = (sel, fn) => touchUI.querySelector(sel).addEventListener('pointerdown', e => {
         e.preventDefault();
         e.stopPropagation();
-        Sfx.unlock();
+        unlockAudio();
         fn();
       });
       btnDown('.vt-tbtn-mine', () => { if (state === 'play') pressMine(localPid()); });
@@ -3384,7 +3492,7 @@
     function onTouchDown(e) {
       if (e.pointerType === 'mouse') return;
       e.preventDefault();
-      Sfx.unlock();
+      unlockAudio();
       const r = touchUI.getBoundingClientRect();
       const kind = e.clientX - r.left < r.width / 2 ? 'move' : 'aim';
       if ([...touchPointers.values()].some(p => p.kind === kind)) return;
@@ -3429,7 +3537,55 @@
       resetSticks();
     }
 
+    let volUI = null, lastPointer = 'mouse';
+    function buildVolumeUI() {
+      if (demo || !wrap || volUI) return;
+      volUI = document.createElement('div');
+      volUI.className = 'vt-vol';
+      volUI.innerHTML = `
+        <button class="vt-vol-btn" type="button" aria-label="Sound on/off">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="vt-spk" d="M4 9h4l5-4v14l-5-4H4z"/>
+          <path class="vt-w1" d="M16 9.5a3.5 3.5 0 0 1 0 5"/><path class="vt-w2" d="M18.5 7a7 7 0 0 1 0 10"/>
+          <path class="vt-x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+        </button>
+        <input class="vt-vol-range" type="range" min="0" max="100" step="1" aria-label="Volume">`;
+      wrap.appendChild(volUI);
+      const btnEl = volUI.querySelector('button'), range = volUI.querySelector('input');
+      volUI.addEventListener('pointerdown', e => { lastPointer = e.pointerType; e.stopPropagation(); });
+      btnEl.addEventListener('click', () => {
+        unlockAudio();
+        // on touch screens the first tap only unfolds the slider
+        if (lastPointer === 'touch' && !volUI.classList.contains('vt-open')) { volUI.classList.add('vt-open'); return; }
+        Sfx.muted = !Sfx.muted;
+        if (!Sfx.muted && Sfx.volume < 0.05) Sfx.volume = 0.5;
+        Sfx.applyVolume();
+        syncVolumeUI();
+        persist();
+        btnEl.blur();
+      });
+      range.addEventListener('input', () => {
+        unlockAudio();
+        Sfx.volume = range.value / 100;
+        Sfx.muted = Sfx.volume === 0;
+        Sfx.applyVolume();
+        syncVolumeUI();
+      });
+      // hand the keyboard back to the game once the slider is let go
+      range.addEventListener('change', () => { persist(); range.blur(); });
+      on(window, 'pointerdown', e => { if (volUI && !volUI.contains(e.target)) volUI.classList.remove('vt-open'); });
+      syncVolumeUI();
+    }
+    function syncVolumeUI() {
+      if (!volUI) return;
+      const v = Sfx.muted ? 0 : Sfx.volume;
+      volUI.dataset.level = v === 0 ? '0' : v < 0.5 ? '1' : '2';
+      const range = volUI.querySelector('input');
+      if (document.activeElement !== range) range.value = Math.round(Sfx.muted ? 0 : Sfx.volume * 100);
+      volUI.classList.toggle('vt-vol-hide', touchMode && engaged());
+    }
+
     function syncTouchUI() {
+      syncVolumeUI();
       if (touchMode) buildTouchUI();
       if (!touchUI) return;
       const show = touchMode && engaged();
@@ -3475,7 +3631,7 @@
     }
 
     function act(a) {
-      Sfx.unlock();
+      unlockAudio();
       const guest = role === 'guest', host = role === 'host';
       switch (a) {
         case 'solo': save.checkpoint = 1; persist(); startCampaign('solo', 1); break;
@@ -3605,6 +3761,8 @@
           if (state === 'paused' || engaged()) { e.preventDefault(); togglePause(); }
         } else if (code === 'KeyM' && state !== 'menu') {
           Sfx.muted = !Sfx.muted;
+          Sfx.applyVolume();
+          syncVolumeUI();
           persist();
         }
       };
@@ -3656,8 +3814,9 @@
       on(canvas, 'mouseleave', () => { inputs[localPid()].mouseIn = false; });
       on(canvas, 'mousedown', e => {
         mousePos(e);
-        Sfx.unlock();
+        unlockAudio();
         if (state === 'intro' && e.button === 0 && role !== 'guest') { setState('play'); return; }
+        if (state === 'clear' && e.button === 0 && role !== 'guest' && stateT > 1.5) { stateT = CLEAR_TIME; return; }
         if (state !== 'play') return;
         if (e.button === 0) pressFire(localPid());
         if (e.button === 2) pressMine(localPid());
@@ -3710,6 +3869,7 @@
       render();
     }
 
+    buildVolumeUI();
     if (demo) {
       loadMission(1 + Math.floor(Math.random() * 14));
       setState('intro');
@@ -3724,7 +3884,8 @@
         running = false;
         cancelAnimationFrame(rafId);
         for (const [t, type, fn, o] of listeners) t.removeEventListener(type, fn, o);
-        if (!demo) Net.close();
+        if (!demo) { Net.close(); Sfx.musicOff(true); }
+        if (volUI) volUI.remove();
       },
       // debugging / testing helpers
       get state() { return state; },
