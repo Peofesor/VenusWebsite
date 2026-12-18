@@ -1203,7 +1203,7 @@
       Sfx.musicOff(['menu', 'lobby', 'over', 'win', 'vsover'].includes(s));
       if (prev === 'paused' || s === prev) return;
       if (s === 'intro') Sfx.track('startup');
-      else if (s === 'clear') Sfx.track('finish');
+      else if (s === 'clear' || (s === 'roundEnd' && vs.roundWinner >= 0)) Sfx.track('finish');
     }
 
     let grid = new Uint8Array(COLS * ROWS);
@@ -1507,7 +1507,7 @@
         case 'c': crateFx(ev[1], ev[2]); break;
         case 'b': Sfx.bounce(); break;
         case 'n': if (!(role === 'guest' && ev[1] === myPid)) Sfx.mine(); break;
-        case 'j': if (!(ev[1] && mode !== 'versus' && Sfx.tracks.finish)) Sfx.jingle(!!ev[1]); break;   // the recorded fanfare replaces the synth one
+        case 'j': if (!(ev[1] && Sfx.tracks.finish)) Sfx.jingle(!!ev[1]); break;   // the recorded fanfare replaces the synth one
         case 'u': pickupFx(ev[1], ev[2], POWERUP_KEYS[ev[3]]); break;
         case 's': shieldFx(ev[1], ev[2]); break;
       }
@@ -2490,7 +2490,7 @@
           if (vs.endT > 1) {
             vs.roundWinner = alive.length === 1 ? alive[0].pid : -1;
             if (vs.roundWinner >= 0) vs.wins[vs.roundWinner]++;
-            emit('j', 1);
+            emit('j', vs.roundWinner >= 0 ? 1 : 0);   // a draw gets the sad jingle
             setState('roundEnd');
           }
         } else {
