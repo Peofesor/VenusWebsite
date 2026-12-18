@@ -20,8 +20,11 @@
   const CAMPAIGN_LENGTH = 20;
   const STEP = 1 / 120;
   const SAVE_KEY = 'venusTanks.v1';
-  const VS_TARGET = 5;                 // round wins needed in versus
+  const VS_TARGET = 2;                 // round wins needed in versus (best of three)
+  const CLEAR_TIME = 5.5;              // seconds the mission-clear screen stays up
+  const MUSIC_VOL = 0.45;              // music level relative to the effects
   const SNAP_RATE = 1 / 30;            // online snapshots per second (host -> guest)
+  const INTERP_MS = 50;                // the guest shows the world this far behind the host, to absorb jitter
   const PEERJS_URL = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
   const PEER_PREFIX = 'venus-tanks-';
   const JOIN_TIMEOUT = 20;                 // seconds a guest waits for the direct connection
@@ -1259,6 +1262,7 @@
           t.body = Math.round(t.turret / (Math.PI / 2)) * (Math.PI / 2);
         }
       }
+      if (!demo && role !== 'guest') applyCarry();
     }
 
     function makeTank(type, x, y, team) {
@@ -2178,8 +2182,33 @@
       inputs[1].aimMode = role === 'local' || touchMode ? 'angle' : 'mouse';
     }
 
+    // Called when a mission is cleared: whoever is still alive keeps what they have.
+    function saveCarry() {
+      carry = {};
+      for (const p of humans()) {
+        if (!p.alive) continue;
+        carry[p.pid] = {
+          weapon: p.weapon, shots: p.shots, shield: p.shield, turboT: p.turboT, ammoT: p.ammoT,
+          buddy: tanks.some(o => o.alive && o.buddyOf === p.id),
+        };
+      }
+    }
+
+    // Applied once, at the start of the next mission; dying loses it.
+    function applyCarry() {
+      if (mode !== 'solo' && mode !== 'coop') { carry = {}; return; }
+      for (const p of humans()) {
+        const c = carry[p.pid];
+        if (!c) continue;
+        Object.assign(p, { weapon: c.weapon, shots: c.shots, shield: c.shield, turboT: c.turboT, ammoT: c.ammoT });
+        if (c.buddy) spawnBuddy(p);
+      }
+      carry = {};
+    }
+
     function startCampaign(m, from) {
-      Sfx.unlock();
+      carry = {};
+      unlockAudio();
       mode = m;
       lives = 3;
       score = 0;
@@ -2381,6 +2410,7 @@
           else save.checkpoint = Math.max(save.checkpoint || 1, next);
         }
         persist();
+        saveCarry();
         if (mission === CAMPAIGN_LENGTH) { setState('win'); return; }
         loadMission(next);
         setState('intro');
@@ -3151,7 +3181,10 @@
         drawTank(ctx, W / 2 - 70, 21, 0, 0, TYPES.player, 1, 0, 0.55);
         text(`${vs.wins[0]}  :  ${vs.wins[1]}`, W / 2, 21, 18, 'center', '#fff', 800);
         drawTank(ctx, W / 2 + 70, 21, 0, Math.PI, TYPES.player2, 1, 0, 0.55);
-        text(`FIRST TO ${VS_TARGET}`, W - 18, 21, 12, 'right', '#ffd9b0');
+        text('BEST OF 3', W - 18, 21, 12, 'right', '#ffd9b0');
+      } else if (mode === 'playground') {
+        text('PLAYGROUND', 18, 21, 15);
+        text('Drive over the items to try them · the targets come back', W / 2, 21, 12, 'center', '#ffd9b0', 600);
       } else {
         const label = mission > CAMPAIGN_LENGTH ? `MISSION ${mission} · ENDLESS` : `MISSION ${mission} / ${CAMPAIGN_LENGTH}`;
         text(label, 18, 21, 15);
@@ -3240,9 +3273,10 @@
       } else if (state === 'clear') {
         title = 'MISSION CLEAR';
         sub = demo ? null : `+${fmt(lastGain)} points`;
+        if (!demo) kills = destroyedList();
       } else if (state === 'dead') {
         title = demo ? 'ROVER DOWN' : mode === 'coop' ? 'MISSION FAILED' : 'TANK DESTROYED';
-        sub = demo ? null : (lives > 0 ? `${lives} ${lives === 1 ? 'life' : 'lives'} left` : 'No lives left');
+        sub = demo ? null : mode === 'playground' ? 'Back in a moment…' : (lives > 0 ? `${lives} ${lives === 1 ? 'life' : 'lives'} left` : 'No lives left');
       } else if (state === 'roundEnd') {
         const w = vs.roundWinner;
         title = w >= 0 ? `PLAYER ${w + 1} SCORES` : 'DRAW';
@@ -3252,6 +3286,7 @@
       if (!title) return;
       if (state !== 'intro' && stateT < 0.6) return;
       const t = state === 'intro' ? stateT : stateT - 0.6;
+      if (kills && kills.length) { drawClearBanner(title, sub, kills, t); return; }
       const bandH = icons ? 150 : 110;
       ctx.save();
       ctx.globalAlpha = clamp(t * 4, 0, 1);
@@ -3267,6 +3302,34 @@
         const n = icons.length, gap = 44, x0 = W / 2 - (n - 1) * gap / 2;
         icons.forEach((e, i) => drawTank(ctx, x0 + i * gap, H / 2 + 46, 0, -Math.PI / 2, e.def, 1, 0, 0.8));
       }
+      ctx.restore();
+    }
+
+    function drawClearBanner(title, sub, kills, t) {
+      const bandH = 230, top = H / 2 - bandH / 2;
+      ctx.save();
+      ctx.globalAlpha = clamp(t * 4, 0, 1);
+      ctx.fillStyle = 'rgba(25, 8, 4, 0.78)';
+      ctx.fillRect(0, top, W, bandH);
+      ctx.fillStyle = '#ffb703';
+      ctx.fillRect(0, top, W, 3);
+      ctx.fillRect(0, top + bandH - 3, W, 3);
+      text(title, W / 2, top + 42, 40, 'center', '#fff', 800);
+      if (sub) text(sub, W / 2, top + 78, 16, 'center', '#ffd9b0', 600);
+      text('DESTROYED', W / 2, top + 108, 11, 'center', 'rgba(255,217,176,0.7)', 800);
+      const gap = Math.min(96, (W - 120) / kills.length), x0 = W / 2 - (kills.length - 1) * gap / 2;
+      kills.forEach(([k, n], i) => {
+        // tanks pop in one after another
+        const pop = clamp((t - 0.25 - i * 0.12) * 5, 0, 1);
+        if (pop <= 0) return;
+        const x = x0 + i * gap, y = top + 145;
+        ctx.globalAlpha = pop;
+        drawTank(ctx, x, y, 0, -Math.PI / 2, TYPES[k], 1, 0, 0.75 + 0.25 * pop);
+        text(`× ${n}`, x, y + 32, 14, 'center', '#fff', 800);
+        text(TYPES[k].name, x, y + 50, 11, 'center', TYPES[k].color, 700);
+      });
+      ctx.globalAlpha = clamp(t * 4, 0, 1);
+      if (role !== 'guest' && t > 0.9) text(touchMode ? 'Tap to continue' : 'Click to continue', W / 2, top + bandH - 14, 10, 'center', 'rgba(255,230,210,0.55)', 600);
       ctx.restore();
     }
 
@@ -3533,6 +3596,7 @@
         // fire when the aim stick is released after aiming, or on a quick tap
         if (state === 'play' && (p.moved || performance.now() - p.t0 < 300)) pressFire(localPid());
         if (state === 'intro' && role !== 'guest' && !p.moved) setState('play');
+        if (state === 'clear' && role !== 'guest' && !p.moved && stateT > 1.5) stateT = CLEAR_TIME;
       }
       resetSticks();
     }
