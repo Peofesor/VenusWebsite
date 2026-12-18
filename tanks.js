@@ -2437,6 +2437,7 @@
 
     function toMenu() {
       mode = 'solo';
+      ui.orphan = false;
       ui.view = 'main';
       loadMission(1);
       setState('menu');
@@ -2578,7 +2579,11 @@
         ev: netEvents,
       };
       if (gridVer !== sentGridVer) { s.g = Array.from(grid).join(''); s.gv = gridVer; sentGridVer = gridVer; }
-      if (state === 'over' || state === 'win' || state === 'vsover') { s.kl = stats.kills; s.fin = ui.finished ? 1 : 0; }
+      // the run so far, so a guest can save it too (even if the host leaves)
+      s.kl = stats.kills;
+      s.rt = Math.round(stats.runTime);
+      if (testMode) s.tm = 1;
+      if (state === 'over' || state === 'win' || state === 'vsover') s.fin = ui.finished ? 1 : 0;
       netEvents = [];
       return s;
     }
@@ -2648,11 +2653,15 @@
       vs.round = s.vs[0]; vs.roundWinner = s.vs[1]; vs.wins = s.vs.slice(2);
       if (s.lb && JSON.stringify(s.lb) !== JSON.stringify(ui.lb)) { ui.lb = s.lb; if (s.st === 'lobby' && state === 'lobby') updateOverlay(); }
       if (s.g && (s.gv === undefined || s.gv > guestGridVer)) applyGrid(s);
-      if (s.kl) { stats.kills = s.kl; ui.finished = !!s.fin; }
+      if (s.kl) stats.kills = s.kl;
+      if (s.rt !== undefined) stats.runTime = s.rt;
+      if (s.fin !== undefined) ui.finished = !!s.fin;
+      ui.hostTest = !!s.tm;
       if (s.st !== state) {
         const prev = state;
         state = s.st;
         stateT = s.stT;
+        if (state === 'over') { ui.submitted = false; ui.submitting = false; ui.error = ''; }
         stateAudio(state, prev);
         updateOverlay();
       } else stateT = s.stT;
@@ -2789,9 +2798,19 @@
         guestTanks.clear();
         levelId = -1;
         resetInputs();
+        startTicker();
         setState('lobby');
       } else if (s === 'closed') {
-        leaveOnline('The host left the game.');
+        // the host left: a co-op run that has points can still be saved
+        if (role === 'guest' && mode === 'coop' && score > 0 && !['lobby', 'menu', 'vsover'].includes(state)) {
+          Net.close();
+          stopTicker();
+          role = 'local';
+          myPid = 0;
+          ui.orphan = true;
+          if (state === 'win') ui.finished = true;
+          if (state !== 'over') setState('over'); else updateOverlay();
+        } else leaveOnline('The host left the game.');
       } else if (s === 'error') {
         ui.error = info;
         ui.net = 'error';
@@ -3666,16 +3685,18 @@
           return `<h2>PAUSED</h2><div class="vt-btns">${btn('resume', 'Resume')}${btn('quit', guest ? 'Leave game' : host ? 'Back to lobby' : 'Quit to menu')}${touchMode ? fsButton() : ''}</div>`;
         case 'over': {
           let submit = '';
-          if (testMode) {
+          if (testMode || (guest && ui.hostTest)) {
             submit = '<p class="vt-small">Test mode: this run is not saved to the leaderboard.</p>';
-          } else if (!guest && score > 0) {
+          } else if (score > 0) {
             if (ui.submitted) submit = boardHtml();
             else submit = `<div class="vt-submit"><input data-field="name" maxlength="16" placeholder="Your name" value="${esc(ui.name)}">${btn('submit', ui.submitting ? 'Saving…' : 'Submit score')}</div>`;
           }
-          const buttons = guest ? waiting + btn('leave', 'Leave')
+          const buttons = ui.orphan ? btn('menu', 'Menu')
+            : guest ? waiting + btn('leave', 'Leave')
             : host ? btn('lobby', 'Back to lobby') + btn('leave', 'Leave')
             : btn('retry', `Retry · Mission ${checkpointFor(mode)}`) + btn('menu', 'Menu');
-          return `<h2>${ui.finished ? 'RUN COMPLETE' : 'GAME OVER'}</h2>
+          const left = ui.orphan ? '<p class="vt-notice">The host left the game. You can still save your score.</p>' : '';
+          return `<h2>${ui.finished ? 'RUN COMPLETE' : 'GAME OVER'}</h2>${left}
             <p class="vt-sub">Mission ${mission} · Score <b>${fmt(score)}</b></p>${killsHtml()}${submit}
             ${ui.error ? `<p class="vt-error">${esc(ui.error)}</p>` : ''}<div class="vt-btns">${buttons}</div>`;
         }
