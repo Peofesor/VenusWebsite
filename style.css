@@ -1294,6 +1294,59 @@ body.tanks-page .header {
     cursor: pointer;
 }
 
+.vt-slots {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 14px;
+    margin: 10px auto 12px;
+    max-width: 460px;
+    text-align: left;
+}
+
+.vt-slot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.07);
+    font-size: 13px;
+}
+
+.vt-slot i {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex: none;
+}
+
+.vt-slot b {
+    flex: 1;
+}
+
+.vt-slot-empty {
+    opacity: 0.45;
+}
+
+.vt-slot-ok {
+    color: #8ac926;
+    font-weight: 700;
+}
+
+.vt-slot-wait {
+    color: #ffb703;
+}
+
+.vt-slot-free {
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.vt-overlay button[disabled] {
+    opacity: 0.4;
+    cursor: default;
+    pointer-events: none;
+}
+
 .vt-tabs {
     display: flex;
     justify-content: center;
