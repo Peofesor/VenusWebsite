@@ -20,7 +20,7 @@
   const CAMPAIGN_LENGTH = 20;
   const STEP = 1 / 120;
   const SAVE_KEY = 'venusTanks.v1';
-  const VS_TARGET = 2;                 // round wins needed in versus (best of three)
+  const VS_TARGET = 2, VS_TARGET_ONLINE = 3;   // round wins needed in versus: best of three, online best of five
   const CLEAR_TIME = 5.5;              // seconds the mission-clear screen stays up
   const MUSIC_VOL = 0.45;              // music level relative to the effects
   const SNAP_RATE = 1 / 30;            // online snapshots per second (host -> guest)
@@ -1384,6 +1384,7 @@
     const inputs = [makeInput(), makeInput(), makeInput(), makeInput()];
     const padPrev = [{}, {}];
 
+    const vsTarget = () => (role === 'local' ? VS_TARGET : VS_TARGET_ONLINE);
     const localPid = () => (role === 'guest' ? Math.max(0, myPid) : 0);   // -1 until the host assigns a slot
     const local2P = () => role === 'local' && !demo && (mode === 'coop' || mode === 'versus');
     const humans = () => players.filter(Boolean);
@@ -2692,7 +2693,7 @@
           setState('clear');
         }
       } else if (state === 'roundEnd' && stateT > 2.6) {
-        if (vs.wins.some(w => w >= VS_TARGET)) { setState('vsover'); return; }
+        if (vs.wins.some(w => w >= vsTarget())) { setState('vsover'); return; }
         vs.round++;
         vs.endT = 0;
         loadArena();
@@ -3560,7 +3561,7 @@
             text(String(vs.wins[p.pid]), x + 10, 21, 18, 'left', '#fff', 800);
           });
         }
-        text('BEST OF 3', VW - 18, 21, 12, 'right', '#ffd9b0');
+        text(`BEST OF ${vsTarget() * 2 - 1}`, VW - 18, 21, 12, 'right', '#ffd9b0');
       } else if (mode === 'playground') {
         text('PLAYGROUND', 18, 21, 15);
         text('Drive over the items to try them · the targets come back', VW / 2, 21, 12, 'center', '#ffd9b0', 600);
@@ -3850,7 +3851,7 @@
             <div class="vt-modes">
               <div><b>Co-op</b><p class="vt-small">Two tanks, one campaign, shared lives.</p>
                 <div class="vt-btns">${btn('coop-start', 'Co-op · Mission 1')}${ccp > 1 ? btn('coop-continue', `Co-op · Mission ${ccp}`) : ''}</div></div>
-              <div><b>Versus</b><p class="vt-small">One arena, best of three rounds.</p>
+              <div><b>Versus</b><p class="vt-small">Best of three rounds, a new arena each round.</p>
                 <div class="vt-btns">${btn('vs-start', 'Versus')}</div></div>
             </div>${controlsHtml()}
             <div class="vt-btns">${btn('back', 'Back')}</div>`;
@@ -3958,7 +3959,7 @@
           return `<h2>VENUS IS YOURS</h2><p class="vt-sub">All ${CAMPAIGN_LENGTH} missions cleared · Score <b>${fmt(score)}</b></p>${playerStatsHtml()}${killsHtml()}
             <div class="vt-btns">${guest ? waiting : btn('endless', 'Endless mode') + btn('finish', 'Finish & submit')}</div>`;
         case 'vsover': {
-          const w = Math.max(0, vs.wins.findIndex(x => x >= VS_TARGET));
+          const w = Math.max(0, vs.wins.findIndex(x => x >= vsTarget()));
           const def = TYPES[PLAYER_TYPES[w]];
           const buttons = guest ? waiting + btn('leave', 'Leave')
             : host ? btn('rematch', 'Rematch') + btn('lobby', 'Back to lobby')
