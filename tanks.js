@@ -2241,7 +2241,7 @@
     }
 
     // ---------------- human players ----------------
-    function updatePlayerTank(t, inp, dt) {
+    function updatePlayerTank(t, inp, dt, armed = true) {
       const mx = (inp.right ? 1 : 0) - (inp.left ? 1 : 0) + inp.padX;
       const my = (inp.down ? 1 : 0) - (inp.up ? 1 : 0) + inp.padY;
       drive(t, mx, my, dt);
@@ -2251,8 +2251,8 @@
         if (inp.padAim !== null) t.turret += clamp(angDiff(inp.padAim, t.turret), -14 * dt, 14 * dt);
         t.turret += ((inp.turnR ? 1 : 0) - (inp.turnL ? 1 : 0)) * 3.4 * dt;
       }
-      if (inp.fire) { inp.fire = false; fire(t); }
-      if (inp.mine) { inp.mine = false; layMine(t); }
+      if (inp.fire) { inp.fire = false; if (armed) fire(t); }
+      if (inp.mine) { inp.mine = false; if (armed) layMine(t); }
     }
 
     function pressFire(pid) {
@@ -2469,7 +2469,9 @@
         if (t.shieldT > 0) t.shieldT -= dt;
         if (t.def.cloak) t.cloak = clamp(t.cloak + (t.reveal > 0 ? -dt * 6 : dt * 0.8), 0, 1);
         if (t.pid !== undefined && !demo) {
-          if (state === 'play') updatePlayerTank(t, inputs[t.pid], dt); else drive(t, 0, 0, dt);
+          // after a cleared mission or a versus round you can still drive around (but not shoot)
+          if (state === 'play' || state === 'clear' || state === 'roundEnd') updatePlayerTank(t, inputs[t.pid], dt, state === 'play');
+          else drive(t, 0, 0, dt);
         } else if (t.dummy) {
           drive(t, 0, 0, dt);
         } else {
