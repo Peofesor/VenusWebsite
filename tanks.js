@@ -1384,7 +1384,7 @@
     const inputs = [makeInput(), makeInput(), makeInput(), makeInput()];
     const padPrev = [{}, {}];
 
-    const localPid = () => (role === 'guest' ? myPid : 0);
+    const localPid = () => (role === 'guest' ? Math.max(0, myPid) : 0);   // -1 until the host assigns a slot
     const local2P = () => role === 'local' && !demo && (mode === 'coop' || mode === 'versus');
     const humans = () => players.filter(Boolean);
 
@@ -2430,12 +2430,12 @@
     }
 
     function pressFire(pid) {
-      if (role === 'guest') { inputs[myPid].fireN++; sendInputNow(); }
+      if (role === 'guest') { inputs[localPid()].fireN++; sendInputNow(); }
       else inputs[pid].fire = true;
     }
     function pressMine(pid) {
       if (role === 'guest') {
-        inputs[myPid].mineN++;
+        inputs[localPid()].mineN++;
         sendInputNow();
         predictMine();
       } else inputs[pid].mine = true;
@@ -2790,6 +2790,7 @@
 
     // ---------------- online: guest side ----------------
     function sendInput() {
+      if (myPid < 0) return;           // the host hasn't told us our slot yet
       const i = inputs[myPid];
       Net.send({
         t: 'i', q: ++inputSeq, u: i.up ? 1 : 0, d: i.down ? 1 : 0, l: i.left ? 1 : 0, r: i.right ? 1 : 0,
